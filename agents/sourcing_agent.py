@@ -1,10 +1,11 @@
 import argparse
 import asyncio
 import string
-from dataclasses import dataclass, field
+from typing import Literal
 from urllib.parse import urlparse
 
 from claude_agent_sdk import ClaudeAgentOptions, HookMatcher
+from pydantic import BaseModel, ConfigDict, ValidationError
 from agents.common import AGENT_ENV, PROMPT_DIR, REPO_ROOT, RUNBOOK_DIR, get_source, path_guard, run_agent, runbook_section
 
 """Sourcing agent: checks one manual source for new data and pulls it into z_Data following the source's runbook."""
@@ -18,32 +19,26 @@ PROMPT_PATH = PROMPT_DIR / "sourcing_agent.md"
 READABLE_DIRS = [REPO_ROOT / "a_Configs", REPO_ROOT / "z_Data"]
 TOOLS = ["Read", "Glob", "Grep", "WebFetch", "Write", "Edit", "Bash"]
 
-RESULT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "source_key": {"type": "string"},
-        "status": {"type": "string", "enum": ["new_data", "revised", "no_new_data", "escalate", "error"]},
-        "files": {"type": "array", "items": {"type": "string"}},
-        "periods": {"type": "array", "items": {"type": "string"}},
-        "as_of": {"type": ["string", "null"]},
-        "notes": {"type": "string"},
-        "escalation_reason": {"type": ["string", "null"]},
-    },
-    "required": ["source_key", "status", "files", "periods", "as_of", "notes", "escalation_reason"],
-    "additionalProperties": False,
-}
+class SourcingOutput(BaseModel):
+    """What the sourcing agent reports. Its JSON schema is the agent's output format."""
+    model_config = ConfigDict(extra="forbid")
 
-
-@dataclass
-class SourcingResult:
     source_key: str
-    status: str
-    files: list[str] = field(default_factory=list)
-    periods: list[str] = field(default_factory=list)
-    notes: str = ""
-    as_of: str | None = None  # YYYY-MM-DD the pulled data is current to, as the runbook defines it
-    escalation_reason: str | None = None
+    status: Literal["new_data", "revised", "no_new_data", "escalate", "error"]
+    files: list[str]
+    periods: list[str]
+    as_of: str | None  # YYYY-MM-DD the pulled data is current to, as the runbook defines it
+    notes: str
+    escalation_reason: str | None
+
+
+class SourcingResult(SourcingOutput):
     cost_usd: float | None = None
+
+    @classmethod
+    def error(cls, source_key, message, cost_usd=None):
+        return cls(source_key=source_key, status="error", files=[], periods=[], as_of=None, notes=message,
+                   escalation_reason=None, cost_usd=cost_usd)
 
     @property
     def new_data_found(self):
@@ -83,7 +78,7 @@ def _build_options(data_dir, source_url):
         env=AGENT_ENV,
         max_turns=MAX_TURNS,
         max_budget_usd=MAX_BUDGET_USD,
-        output_format={"type": "json_schema", "schema": RESULT_SCHEMA},
+        output_format={"type": "json_schema", "schema": SourcingOutput.model_json_schema()},
         hooks={
             "PreToolUse": [
                 HookMatcher(matcher="Write|Edit", hooks=[write_guard]),
@@ -114,8 +109,11 @@ async def run_sourcing_agent(source_key, special_instructions=None):
     data_dir = REPO_ROOT / source["data_dir"]
     run = await run_agent(build_prompt(source_key, special_instructions), _build_options(data_dir, source["url"]))
     if run.error:
-        return SourcingResult(source_key, "error", notes=run.error, cost_usd=run.cost_usd)
-    return SourcingResult(**run.output, cost_usd=run.cost_usd)
+        return SourcingResult.error(source_key, run.error, run.cost_usd)
+    try:
+        return SourcingResult(**run.output, cost_usd=run.cost_usd)
+    except ValidationError as e:
+        return SourcingResult.error(source_key, f"Structured output didn't match the schema: {e}", run.cost_usd)
 
 
 def run_sourcing_agent_sync(source_key, special_instructions=None):

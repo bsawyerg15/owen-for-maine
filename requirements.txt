@@ -6,3 +6,4 @@ plotly
 pdfplumber
 numpy
 claude-agent-sdk
+pydantic
