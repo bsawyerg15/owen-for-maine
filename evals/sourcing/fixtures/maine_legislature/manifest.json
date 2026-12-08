@@ -1,0 +1,318 @@
+{
+  "source_key": "maine_legislature",
+  "source_url": "https://legislature.maine.gov/ofpr/total-state-budget-information/9304",
+  "captured_at": "2026-12-08T20:56:24+00:00",
+  "pages": {
+    "/ofpr/total-state-budget-information/9304": {
+      "file": "pages/9304.html",
+      "headers": {
+        "content-type": "text/html; charset=UTF-8"
+      }
+    }
+  },
+  "documents": {
+    "/doc/12522": {
+      "link_texts": [
+        "2026-2027 Approp-Allocations-All Funds-132nd R2-FINAL",
+        "2026-2027"
+      ],
+      "read_by_agent": true,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"2026-2027-approp-allocations-all-funds-132nd-r2-final.pdf\""
+      },
+      "size": 1743915,
+      "sha1": "6e26bb1b04eef23142bf64f368f1ddcc7ca75c6f",
+      "matches_stored": "z_Data/ME/2026-2027 ME State Budget.pdf",
+      "page_one_text": [
+        "Total Appropriations & Allocations",
+        "All Funds",
+        "2026-2027 Biennium",
+        "Through the 132nd Legislature, 2nd Regular Session",
+        "Prepared by:",
+        "Maine State Legislature",
+        "Office of Fiscal and Program Review",
+        "Updated May 8, 2026"
+      ]
+    },
+    "/doc/11913": {
+      "link_texts": [
+        "2024-2025 Approp-Allocations-All Funds-132nd S1",
+        "2024-2025"
+      ],
+      "read_by_agent": true,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"2024-2025-approp-allocations-all-funds-132nd-s1.pdf\""
+      },
+      "size": 1668605,
+      "sha1": "2fc10adbbe865d99eea29fd54ea0a26133cbbe23",
+      "matches_stored": null,
+      "page_one_text": [
+        "Total Appropriations & Allocations",
+        "All Funds",
+        "2024-2025 Biennium",
+        "Through the 132nd Legislature, 1st Special Session",
+        "Prepared by:",
+        "Maine State Legislature",
+        "Office of Fiscal and Program Review",
+        "Updated August 1, 2025"
+      ]
+    },
+    "/doc/11914": {
+      "link_texts": [
+        "2026-2027 Approp-Allocations-All Funds-132nd S1"
+      ],
+      "read_by_agent": true,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"2026-2027-approp-allocations-all-funds-132nd-s1.pdf\""
+      },
+      "size": 1266135,
+      "sha1": "114e1b5b8d95659f5dc1898017ced65e31e58fd9",
+      "matches_stored": null,
+      "page_one_text": [
+        "Total Appropriations & Allocations",
+        "All Funds",
+        "2026-2027 Biennium",
+        "Through the 132nd Legislature, 1st Special Session",
+        "Prepared by:",
+        "Maine State Legislature",
+        "Office of Fiscal and Program Review",
+        "Updated August 1, 2025"
+      ]
+    },
+    "/doc/9078": {
+      "link_texts": [
+        "2022-2023"
+      ],
+      "read_by_agent": true,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"2022-2023-all-funds-toc-rpt-130th-r2-final-revised-10-12-22.pdf\""
+      },
+      "size": 1730327,
+      "sha1": "3c9fc9612026096b0ad2649de82432546a7f5cd7",
+      "matches_stored": null,
+      "page_one_text": [
+        "Total Appropriations & Allocations",
+        "All Funds",
+        "2022-2023 Biennium",
+        "Through the 130th Legislature, 2nd Regular Session",
+        "Prepared by:",
+        "Maine State Legislature",
+        "Office of Fiscal and Program Review",
+        "Updated October 12, 2022"
+      ]
+    },
+    "/doc/8698": {
+      "link_texts": [
+        "2020-2021"
+      ],
+      "read_by_agent": true,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"2020-2021-approp-allocations-all-funds-130th-r2-final-2.pdf\""
+      },
+      "size": 1410114,
+      "sha1": "34170b2654eba976307befee82ec425272557efc",
+      "matches_stored": null,
+      "page_one_text": [
+        "Total Appropriations & Allocations",
+        "All Funds",
+        "2020-2021 Biennium",
+        "Through the 130th Legislature, 2nd Regular Session",
+        "Prepared by:",
+        "Maine State Legislature",
+        "Office of Fiscal and Program Review",
+        "Updated July 6, 2022"
+      ]
+    },
+    "/doc/3079": {
+      "link_texts": [
+        "2018-2019"
+      ],
+      "read_by_agent": true,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"2018-2019-approp-alloc-web-version.pdf\""
+      },
+      "size": 1329252,
+      "sha1": "5ebb98bee13b073db8574ab8d1bbc84478cc5cd3",
+      "matches_stored": null,
+      "page_one_text": [
+        "Total Appropriations & Allocations",
+        "All Funds",
+        "2018-2019 Biennium",
+        "Through the 128th Legislature, 2nd Special Session",
+        "Prepared by:",
+        "Maine State Legislature",
+        "Office of Fiscal and Program Review",
+        "Updated August 1, 2019"
+      ]
+    },
+    "/doc/1178": {
+      "link_texts": [
+        "2016-2017"
+      ],
+      "read_by_agent": true,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"2016-2017-approp-allocations-127-r2-posted-version-2.pdf\""
+      },
+      "size": 1227843,
+      "sha1": "2577ae2f0fd9b16253cb25d4c0b3b932f162999b",
+      "matches_stored": null,
+      "page_one_text": [
+        "Total Appropriations & Allocations",
+        "All Funds",
+        "2016-2017 Biennium",
+        "Through the 127th Legislature, 2nd Regular Session",
+        "Prepared by:",
+        "Maine State Legislature",
+        "Office of Fiscal and Program Review",
+        "Updated June 15, 2016"
+      ]
+    },
+    "/doc/2673": {
+      "link_texts": [
+        "FY 2017-18"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"allfunds-actuals-fy-2017-18-pie-chart.pdf\""
+      }
+    },
+    "/doc/2672": {
+      "link_texts": [
+        "FY 2016-17"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"allfunds-actuals-fy-2016-17-pie-chart.pdf\""
+      }
+    },
+    "/doc/1282": {
+      "link_texts": [
+        "FY 2015-16"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"fy-2016-total-expenditures-all-funding-sources.pdf\""
+      }
+    },
+    "/doc/1182": {
+      "link_texts": [
+        "FY 2014-15"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"fy-2015-total-expenditures-all-funding-sources-1.pdf\""
+      }
+    },
+    "/doc/11711": {
+      "link_texts": [
+        "FY2024-25 To Date"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"fy25-cash-pool-monthly-summary-feb-2025-1.pdf\""
+      }
+    },
+    "/doc/11293": {
+      "link_texts": [
+        "FY 2023-24"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"fy24-cash-pool-monthly-summary.pdf\""
+      }
+    },
+    "/doc/11292": {
+      "link_texts": [
+        "FY 2022-23"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"fy23-cash-pool-monthly-summary.pdf\""
+      }
+    },
+    "/doc/9418": {
+      "link_texts": [
+        "FY 2021-22"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"fy22-cash-pool-monthly-summary.pdf\""
+      }
+    },
+    "/doc/9417": {
+      "link_texts": [
+        "FY 2020-21"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"fy21-cash-pool-monthly-summary.pdf\""
+      }
+    },
+    "/doc/4818": {
+      "link_texts": [
+        "FY 2019-20"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"cashpool-fy20-summary-final-1.pdf\""
+      }
+    },
+    "/doc/4821": {
+      "link_texts": [
+        "FY 2018-19"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"cashpool-fy19-summary-final-2.pdf\""
+      }
+    },
+    "/doc/2854": {
+      "link_texts": [
+        "FY 2017-18"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"cashpool-fy18-summary-final.pdf\""
+      }
+    },
+    "/doc/2853": {
+      "link_texts": [
+        "FY 2016-17"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"cashpool-fy17-summary-final.pdf\""
+      }
+    },
+    "/doc/1280": {
+      "link_texts": [
+        "FY 2015-16"
+      ],
+      "read_by_agent": false,
+      "headers": {
+        "content-type": "application/pdf",
+        "content-disposition": "inline; filename=\"cashpool-fy16-summary-1.pdf\""
+      }
+    }
+  }
+}
