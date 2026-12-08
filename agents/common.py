@@ -52,18 +52,46 @@ def _deny(reason):
     }
 
 
+GLOB_CHARS = "*?[{"
+
+
+def _resolve(raw, base):
+    """Where a tool's path really points: ~ expanded, relative paths taken from base, symlinks and .. resolved."""
+    return (base / Path(raw).expanduser()).resolve()
+
+
+def _glob_fixed_part(pattern):
+    """The part of a glob pattern before its first wildcard, e.g. '/repo/agents' for '/repo/agents/*.py'."""
+    fixed = []
+    for part in Path(pattern).expanduser().parts:
+        if any(c in part for c in GLOB_CHARS):
+            break
+        fixed.append(part)
+    return Path(*fixed) if fixed else Path(".")
+
+
 def path_guard(allowed_dirs, path_keys, cwd, action):
     """Build a PreToolUse hook that denies tool calls whose path is outside allowed_dirs.
 
-    A missing path means the tool runs in cwd. Relative paths resolve against cwd."""
+    A missing path means the tool runs in cwd. Relative paths resolve against cwd, and ~ means the home directory.
+    For Glob the pattern is a path too (it can be absolute, or climb out with ..), so it's checked as well.
+    These hooks are the only limit on the file tools: the sandbox covers Bash only."""
+    allowed = [d.resolve() for d in allowed_dirs]
+
     async def hook(input_data, tool_use_id, context):
         tool_input = input_data["tool_input"]
         raw = next((tool_input[k] for k in path_keys if tool_input.get(k)), None)
-        path = (cwd / raw).resolve() if raw else cwd.resolve()
-        if any(path.is_relative_to(d.resolve()) for d in allowed_dirs):
-            return {}
-        allowed = ", ".join(str(d) for d in allowed_dirs)
-        return _deny(f"Can't {action} {path}: only allowed in {allowed}")
+        path = _resolve(raw, cwd) if raw else cwd.resolve()
+        paths = [path]
+        pattern = tool_input.get("pattern") if input_data.get("tool_name") == "Glob" else None
+        if pattern:
+            if ".." in Path(pattern).parts:
+                return _deny(f"Can't {action} with the pattern {pattern!r}: '..' isn't allowed in glob patterns")
+            paths.append(_resolve(_glob_fixed_part(pattern), path))
+        for p in paths:
+            if not any(p.is_relative_to(d) for d in allowed):
+                return _deny(f"Can't {action} {p}: only allowed in {', '.join(str(d) for d in allowed)}")
+        return {}
     return hook
 
 

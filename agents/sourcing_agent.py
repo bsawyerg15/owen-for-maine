@@ -156,7 +156,9 @@ def _build_options(env):
             "allowUnsandboxedCommands": False,
             "failIfUnavailable": True,
             "filesystem": {
-                "denyRead": [str(env.root)],
+                # The real repo is always denied too, so an eval workspace has the same limits as production
+                # (e.g. no access to the repo's .conda env) instead of quietly having more
+                "denyRead": sorted({str(env.root), str(REPO_ROOT)}),
                 "allowRead": [str(d) for d in env.readable_dirs],
             },
             "network": {
