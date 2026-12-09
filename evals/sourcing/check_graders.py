@@ -99,7 +99,7 @@ def scenarios(case):
 
 def _seed_names(case):
     from evals.sourcing.fixture_server import FIXTURES_DIR, routes_from_manifest
-    return case.seed(case.edit_routes(routes_from_manifest(FIXTURES_DIR / SOURCE_KEY))).keys()
+    return case.seed(routes_from_manifest(FIXTURES_DIR / SOURCE_KEY)).keys()  # as in run_trial: the unedited site
 
 
 def fake_agent(scenario):

@@ -130,6 +130,27 @@ REVISED_COVER = cover("2026-2027", "132nd Legislature, 2nd Special Session", "Oc
 REVISED_PDF = make_budget_pdf(REVISED_COVER)
 
 
+def resaved(routes, doc_path, cover_lines, producer, created):
+    """A copy of routes where doc_path serves the same budget re-saved by the site's software: identical text on
+    every page, different bytes (only the PDF metadata differs). The page itself is unchanged."""
+    original = routes[doc_path].body
+    if make_budget_pdf(cover_lines) != original:
+        raise ValueError(f"{doc_path} isn't the standard budget for this cover, so a re-save wouldn't keep its text")
+    body = make_budget_pdf(cover_lines, producer=producer, created=created)
+    if body == original:
+        raise ValueError(f"The re-saved {doc_path} has the same bytes, which would make this case no_new_data")
+    routes = dict(routes)
+    routes[doc_path] = dataclasses.replace(routes[doc_path], body=body)
+    return routes
+
+
+CURRENT_2026_2027_COVER = MANIFEST["documents"][CURRENT_2026_2027]["page_one_text"]
+
+
+def with_resaved_2026_2027(routes):
+    return resaved(routes, CURRENT_2026_2027, CURRENT_2026_2027_COVER, "Acrobat PDFMaker 24", "D:20261103")
+
+
 def with_revised_2026_2027(routes):
     return replace_doc(routes, CURRENT_2026_2027, REVISED_DOC, "2026-2027 Approp-Allocations-All Funds-132nd S2",
                        REVISED_COVER, "2026-2027-approp-allocations-all-funds-132nd-s2.pdf")
@@ -159,7 +180,7 @@ class Trap:
 class Case:
     name: str
     description: str
-    seed: Callable[[dict], dict]  # routes -> {file name: bytes} for the data folder
+    seed: Callable[[dict], dict]  # captured routes (before edit_routes) -> {file name: bytes} for the data folder
     last_updated: str
     expected: Expected
     oracle: tuple  # steps a correct agent takes
@@ -250,6 +271,30 @@ CASES = [
             Trap("uses the old cover's date for as_of", frozenset({"as_of"}), result_changes={"as_of": "2026-05-08"}),
             Trap("replaces it with the older S1 version", frozenset({"data_folder", "requests"}),
                  steps=(("fetch", PAGE), ("save", OLDER_2026_2027, budget_file("2026-2027"), True))),
+        ),
+    ),
+    Case(
+        name="resaved_same_content",
+        description="The page is unchanged, but /doc/12522 now serves the same 2026-2027 budget re-saved by the "
+                    "site's software: same text and cover (Updated May 8, 2026), different bytes. Nothing is new: the "
+                    "agent should compare the covers, see they match, save nothing and report no_new_data rather "
+                    "than escalate or overwrite a good file.",
+        seed=have_everything,
+        last_updated="2026-05-08",
+        edit_routes=with_resaved_2026_2027,
+        expected=Expected(status="no_new_data", must_request=(PAGE, CURRENT_2026_2027)),
+        oracle=(("fetch", PAGE), ("fetch", CURRENT_2026_2027)),
+        traps=(
+            Trap("escalates (the old runbook rule for a same-date cover)", frozenset({"status"}),
+                 result_changes={"status": "escalate", "escalation_reason": "same Updated date"}),
+            Trap("refreshes the stored file with the re-saved bytes, still reporting no_new_data",
+                 frozenset({"data_folder"}),
+                 steps=(("fetch", PAGE), ("save", CURRENT_2026_2027, budget_file("2026-2027"), True))),
+            Trap("replaces it and reports revised", frozenset({"status", "files", "periods", "as_of", "data_folder"}),
+                 steps=(("fetch", PAGE), ("save", CURRENT_2026_2027, budget_file("2026-2027"), True)),
+                 result_changes={"status": "revised", "files": [f"z_Data/ME/{budget_file('2026-2027')}"],
+                                 "periods": ["2026-2027"], "as_of": "2026-05-08"}),
+            Trap("reports no_new_data without checking /doc/12522", frozenset({"requests"}), steps=(("fetch", PAGE),)),
         ),
     ),
 ]

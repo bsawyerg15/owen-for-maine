@@ -35,8 +35,11 @@ def _content_stream(lines):
     return "\n".join(ops).encode("cp1252")
 
 
-def make_pdf(pages):
-    """Build a PDF from a list of pages, each a list of text lines. Returns the file's bytes."""
+def make_pdf(pages, info=None):
+    """Build a PDF from a list of pages, each a list of text lines. Returns the file's bytes.
+
+    info is an optional document-information dictionary, e.g. {"Producer": "...", "CreationDate": "D:20261101"}: the
+    metadata a re-save changes, which changes the bytes without changing any page's text."""
     if not pages:
         raise ValueError("A PDF needs at least one page")
 
@@ -52,6 +55,9 @@ def make_pdf(pages):
         objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PAGE_WIDTH} {PAGE_HEIGHT}] "
                        f"/Resources << /Font << /F1 3 0 R >> >> /Contents {page_id + 1} 0 R >>".encode())
         objects.append(f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"\nendstream")
+    if info:
+        entries = " ".join(f"/{key} ({_escape(value)})" for key, value in info.items())
+        objects.append(f"<< {entries} >>".encode("cp1252"))
 
     # Write the objects, remembering each one's byte offset for the cross-reference table at the end
     out = bytearray(b"%PDF-1.4\n")
@@ -63,7 +69,8 @@ def make_pdf(pages):
     out += f"xref\n0 {len(objects) + 1}\n".encode()
     out += b"0000000000 65535 f \n"
     out += b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets)
-    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n".encode()
+    info_ref = f" /Info {len(objects)} 0 R" if info else ""
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R{info_ref} >>\nstartxref\n{xref_offset}\n%%EOF\n".encode()
     return bytes(out)
 
 
@@ -100,7 +107,7 @@ def _cover_value(cover_lines, prefix, default):
 
 
 @functools.lru_cache(maxsize=32)
-def _budget_pdf(cover_lines):
+def _budget_pdf(cover_lines, info):
     biennium = next((line[:9] for line in cover_lines if line.endswith(" Biennium")), "2026-2027")
     first, second = int(biennium[:4]), int(biennium[5:9])
     years = f"{first - 1}-{str(first)[2:]} {first}-{str(second)[2:]}"
@@ -133,10 +140,14 @@ def _budget_pdf(cover_lines):
             lines += [f"Program {n:03d}-{len(lines):02d}", "Initiative: Provides funding for program operations.",
                       f"{fund} {years}", f"All Other ${a:,} ${b:,}", f"{fund} TOTAL ${a:,} ${b:,}"]
         detail_pages.append(lines)
-    return make_pdf([list(cover_lines), *summary_pages, *detail_pages])
+    return make_pdf([list(cover_lines), *summary_pages, *detail_pages], dict(info) if info else None)
 
 
-def make_budget_pdf(cover_lines):
+def make_budget_pdf(cover_lines, producer=None, created=None):
     """A believable full budget PDF: the given cover, summary pages in the Legislature's format, and detail pages,
-    about 400 pages in all. Deterministic: the same cover always gives the same bytes."""
-    return _budget_pdf(tuple(cover_lines))
+    about 400 pages in all. Deterministic: the same arguments always give the same bytes.
+
+    producer and created (e.g. "D:20261101") add the metadata a re-save changes: the same document with different
+    bytes, as when the site's software re-saves a file."""
+    info = tuple((k, v) for k, v in (("Producer", producer), ("CreationDate", created)) if v)
+    return _budget_pdf(tuple(cover_lines), info)

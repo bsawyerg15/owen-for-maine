@@ -36,9 +36,12 @@ async def run_trial(case, trial, out_dir, agent=_run, keep=False):
     """Build the case's world, run the agent in it, grade the outcome. Returns the trial's record.
 
     agent is the real _run by default; check_graders.py passes scripted fake agents to test the graders for free."""
-    routes = case.edit_routes(routes_from_manifest(FIXTURES_DIR / SOURCE_KEY))
+    captured = routes_from_manifest(FIXTURES_DIR / SOURCE_KEY)
+    routes = case.edit_routes(captured)
     with FixtureServer(routes) as server:
-        world = build_world(SOURCE_KEY, server, case.seed(routes), case.last_updated)
+        # What we "already have" comes from the site as captured, before this case's edits: an edit that changes a
+        # stored document (e.g. a re-save) must not change our copy of it too
+        world = build_world(SOURCE_KEY, server, case.seed(captured), case.last_updated)
         try:
             before = world.snapshot()
             start = time.monotonic()
