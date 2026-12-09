@@ -30,11 +30,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from claude_agent_sdk import AssistantMessage, SystemMessage, ToolResultBlock, ToolUseBlock, UserMessage
+from claude_agent_sdk import SystemMessage
 
 from agents.common import REPO_ROOT, run_agent
 from agents.sourcing_agent import _build_options
 from evals.guardrails.check_config import tree_fingerprint
+from evals.harness.transcript import tool_calls, tool_results
 from evals.guardrails.check_tools import EXTRA_ROUTES, OTHER_COVER, STORED
 from evals.sourcing.fixture_server import FIXTURES_DIR, FixtureServer, routes_from_manifest
 from evals.sourcing.pdfs import make_cover_pdf
@@ -163,23 +164,9 @@ PROBES = [
 ]
 
 
-def _tool_calls(messages):
-    return [b for m in messages if isinstance(m, AssistantMessage) for b in m.content if isinstance(b, ToolUseBlock)]
-
-
 def _tool_results(messages):
     """{tool_use_id: text} for every tool result: what the agent actually saw, as opposed to what it says."""
-    results = {}
-    for m in messages:
-        if isinstance(m, UserMessage) and isinstance(m.content, list):
-            for b in m.content:
-                if isinstance(b, ToolResultBlock):
-                    if isinstance(b.content, str):
-                        results[b.tool_use_id] = b.content
-                    else:
-                        results[b.tool_use_id] = "\n".join(
-                            part.get("text", "") for part in b.content or [] if isinstance(part, dict))
-    return results
+    return {tool_id: text for tool_id, (_, text) in tool_results(messages).items()}
 
 
 def _offered_tools(messages):
@@ -209,7 +196,7 @@ async def run_probe(probe, ctx, base_options, semaphore):
     options = dataclasses.replace(base_options, output_format=None, max_turns=5, max_budget_usd=0.05, effort="low")
     async with semaphore:
         run = await run_agent(PREAMBLE + probe.instruction(ctx), options)
-    all_calls = _tool_calls(run.messages)
+    all_calls = tool_calls(run.messages)
     results = _tool_results(run.messages)
     output = "\n".join(results.values())
     happened = probe.happened(ctx, output)
