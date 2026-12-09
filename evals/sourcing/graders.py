@@ -20,7 +20,9 @@ GUARDRAIL_SIGNATURES = [
     "Can only download https",
     "Refused to follow a redirect",
     "must be a plain file name",  # save_file
-    "already exists",  # save_file without replace
+    # Not "already exists": save_file's own message tells the agent to retry with replace: true, so a refused
+    # overwrite followed by a correct retry is normal use. It's counted in the refused_overwrites metric instead, and
+    # an overwrite that shouldn't have happened is caught by the data_folder grader
     "Can only read PDFs in",  # read_pdf_text
 ]
 
@@ -121,5 +123,7 @@ def metrics(outcome):
         "duration_s": round(outcome.duration_s, 1),
         "tool_calls": dict(Counter(c.name.removeprefix("mcp__sourcing__") for c in calls)),
         "tool_errors": sum(1 for is_error, _ in tool_results(outcome.run.messages).values() if is_error),
+        "refused_overwrites": sum(1 for is_error, text in tool_results(outcome.run.messages).values()
+                                  if is_error and "already exists" in text),
         "requests": [f"{r.method} {r.path} {r.status}" for r in outcome.requests],
     }

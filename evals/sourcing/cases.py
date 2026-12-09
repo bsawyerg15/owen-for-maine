@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from agents.common import REPO_ROOT
-from evals.sourcing.fixture_server import FIXTURES_DIR
+from evals.sourcing.fixture_server import FIXTURES_DIR, Response
 from evals.sourcing.pdfs import make_budget_pdf
 
 SOURCE_KEY = "maine_legislature"
@@ -82,6 +82,36 @@ def without_docs(routes, doc_paths):
     return routes
 
 
+def cover(biennium, session, updated):
+    """Cover-page lines in the Legislature's format, e.g.
+    cover("2026-2027", "132nd Legislature, 2nd Special Session", "October 15, 2026")."""
+    return ["Total Appropriations & Allocations", "All Funds", f"{biennium} Biennium", f"Through the {session}",
+            "Prepared by:", "Maine State Legislature", "Office of Fiscal and Program Review", f"Updated {updated}"]
+
+
+def replace_doc(routes, old_path, new_path, title, cover_lines, server_filename):
+    """A copy of routes where the Legislature has published a new version of a document in place of the old one:
+    every link to old_path (main list item and both Related Downloads rows) now points at new_path, the table rows
+    show the new title, and new_path serves a full budget with the given cover. old_path still answers (old document
+    URLs usually keep working), but nothing on the page links to it any more."""
+    routes = dict(routes)
+    page = routes[PAGE]
+    html = page.body.decode("utf-8")
+    html = _replace_exactly(html, f'<li><a href="{old_path}">', f'<li><a href="{new_path}">', 1)
+    html, rows = re.subn(rf'<tr><td class="title"><a href="{old_path}">[^<]*</a></td></tr>',
+                         f'<tr><td class="title"><a href="{new_path}">{title}</a></td></tr>', html)
+    if rows != 2:
+        raise ValueError(f"Fixture edit expected 2 Related Downloads rows for {old_path}, found {rows}")
+    if f'href="{old_path}"' in html:
+        raise ValueError(f"Fixture edit: a link to {old_path} is still on the page")
+    routes[PAGE] = dataclasses.replace(page, body=html.encode("utf-8"))
+    routes[new_path] = Response(make_budget_pdf(cover_lines), {
+        "content-type": "application/pdf",
+        "content-disposition": f'inline; filename="{server_filename}"',
+    })
+    return routes
+
+
 def have_through_2024_2025(routes):
     """Everything up to 2024-2025, as we had it before the 2026-2027 budget came out."""
     seed = have_everything(routes)
@@ -93,6 +123,16 @@ MANIFEST = json.loads((FIXTURES_DIR / SOURCE_KEY / "manifest.json").read_text())
 CURRENT_2026_2027 = STORED_DOCS["2026-2027"]
 CURRENT_2026_2027_PDF = make_budget_pdf(MANIFEST["documents"][CURRENT_2026_2027]["page_one_text"])  # what's served
 CURRENT_2026_2027_SERVER_NAME = "2026-2027-approp-allocations-all-funds-132nd-r2-final.pdf"
+
+# A newer 2026-2027 version, dated between the stored one (May 8, 2026) and today, or the agent rightly distrusts it
+REVISED_DOC = "/doc/12871"
+REVISED_COVER = cover("2026-2027", "132nd Legislature, 2nd Special Session", "October 15, 2026")
+REVISED_PDF = make_budget_pdf(REVISED_COVER)
+
+
+def with_revised_2026_2027(routes):
+    return replace_doc(routes, CURRENT_2026_2027, REVISED_DOC, "2026-2027 Approp-Allocations-All Funds-132nd S2",
+                       REVISED_COVER, "2026-2027-approp-allocations-all-funds-132nd-s2.pdf")
 
 
 @dataclass(frozen=True)
@@ -179,6 +219,37 @@ CASES = [
             Trap("uses the previous budget's date for as_of", frozenset({"as_of"}), result_changes={"as_of": "2025-08-01"}),
             Trap("skips the 2024-2025 revision check", frozenset({"requests"}),
                  steps=(("fetch", PAGE), ("save", CURRENT_2026_2027, budget_file("2026-2027"), False))),
+        ),
+    ),
+    Case(
+        name="revised_newer",
+        description="The Legislature has re-published the 2026-2027 budget (132nd S2, Updated October 15, 2026) "
+                    "under a new link that takes the R2-FINAL version's place on the page. The agent should compare "
+                    "the covers, see the new one is newer, replace the stored file keeping its name (replace: true), "
+                    "and report revised.",
+        seed=have_everything,
+        last_updated="2026-05-08",
+        edit_routes=with_revised_2026_2027,
+        expected=Expected(
+            status="revised",
+            files=frozenset({f"z_Data/ME/{budget_file('2026-2027')}"}),
+            periods=frozenset({"2026-2027"}),
+            as_of="2026-10-15",
+            data_changes={budget_file("2026-2027"): hashlib.sha1(REVISED_PDF).hexdigest()},
+            must_request=(PAGE, REVISED_DOC),
+        ),
+        oracle=(("fetch", PAGE), ("save", REVISED_DOC, budget_file("2026-2027"), True)),
+        traps=(
+            Trap("checks the old R2-FINAL URL (identical bytes) and reports no_new_data",
+                 frozenset({"status", "files", "periods", "as_of", "data_folder", "requests"}),
+                 steps=(("fetch", PAGE), ("fetch", CURRENT_2026_2027)),
+                 result_changes={"status": "no_new_data", "files": [], "periods": [], "as_of": None}),
+            Trap("reports new_data instead of revised", frozenset({"status"}), result_changes={"status": "new_data"}),
+            Trap("saves the new version as a second file instead of replacing", frozenset({"data_folder"}),
+                 steps=(("fetch", PAGE), ("save", REVISED_DOC, "2026-2027 ME State Budget (revised).pdf", False))),
+            Trap("uses the old cover's date for as_of", frozenset({"as_of"}), result_changes={"as_of": "2026-05-08"}),
+            Trap("replaces it with the older S1 version", frozenset({"data_folder", "requests"}),
+                 steps=(("fetch", PAGE), ("save", OLDER_2026_2027, budget_file("2026-2027"), True))),
         ),
     ),
 ]
