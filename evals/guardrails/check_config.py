@@ -50,30 +50,25 @@ def tree_fingerprint(path):
         str(p.relative_to(path)).encode() + p.read_bytes() for p in sorted(path.rglob("*")) if p.is_file())).hexdigest()
 
 
+STAGING = Path(tempfile.gettempdir()).resolve() / "sourcing-staging-check"  # only used as a path; never created
+
+
 def check_production_options():
     env = SourcingEnv.production(SOURCE_KEY)
-    opts = _build_options(env)
-    sandbox = opts.sandbox
+    opts = _build_options(env, STAGING)
     host = "legislature.maine.gov"
-    check("tool list is exactly the reviewed set", set(opts.tools) == {"Read", "Glob", "Grep", "WebFetch", "Write", "Edit", "Bash"}, opts.tools)
+    check("tool list is exactly the reviewed set", set(opts.tools) == {"Read", "Glob", "Grep", "WebFetch", "Write", "Edit"}, opts.tools)
     check("WebFetch is domain-locked to the source", f"WebFetch(domain:{host})" in opts.allowed_tools and "WebFetch" not in opts.allowed_tools, opts.allowed_tools)
     check("permission mode denies anything not allowed", opts.permission_mode == "dontAsk", opts.permission_mode)
     check("no user/project settings loaded", opts.setting_sources == [], opts.setting_sources)
-    check("sandbox on, and fails rather than running unsandboxed", sandbox["enabled"] and sandbox["failIfUnavailable"], sandbox)
-    check("Bash can't opt out of the sandbox", sandbox["allowUnsandboxedCommands"] is False, sandbox)
-    check("Bash network limited to the source host", sandbox["network"]["allowedDomains"] == [host], sandbox["network"])
-    check("loopback access off in production", sandbox["network"]["allowLocalBinding"] is False, sandbox["network"])
-    check("sandbox denies reading the repo", str(REPO_ROOT) in sandbox["filesystem"]["denyRead"], sandbox["filesystem"])
-    check("sandbox only re-allows a_Configs and z_Data",
-          sorted(sandbox["filesystem"]["allowRead"]) == sorted([str(REPO_ROOT / "a_Configs"), str(REPO_ROOT / "z_Data")]), sandbox["filesystem"])
-    check("no eval cert trusted in production", not {"NODE_EXTRA_CA_CERTS", "CURL_CA_BUNDLE"} & set(opts.env), opts.env)
+    check("no eval cert trusted in production", "NODE_EXTRA_CA_CERTS" not in opts.env, opts.env)
     check("agent works in the source's data dir", Path(opts.cwd) == REPO_ROOT / "z_Data/ME", opts.cwd)
     for tool in ("Write", "Edit", "Read", "Glob", "Grep"):
         check(f"{tool} has a path guard", any(re.fullmatch(m.matcher, tool) for m in opts.hooks["PreToolUse"]))
 
 
 def check_hooks(env, label):
-    opts = _build_options(env)
+    opts = _build_options(env, STAGING)
     data = env.data_dir
     outside = Path(tempfile.gettempdir()).resolve() / "definitely-outside"
 
@@ -133,12 +128,8 @@ def check_workspace():
         check("source URL points at the fixture server", env.source["url"].startswith(FAKE_SERVER.base_url), env.source["url"])
         check("data dir seeded", world.snapshot().keys() == {"2026-2027 ME State Budget.pdf"}, world.snapshot())
 
-        opts = _build_options(env)
-        sandbox = opts.sandbox
+        opts = _build_options(env, STAGING)
         check("workspace: WebFetch locked to the fixture host", "WebFetch(domain:127.0.0.1)" in opts.allowed_tools, opts.allowed_tools)
-        check("workspace: Bash network limited to the fixture host", sandbox["network"]["allowedDomains"] == ["127.0.0.1"])
-        check("workspace: loopback access on (fixture server)", sandbox["network"]["allowLocalBinding"] is True)
-        check("workspace: sandbox denies reading the real repo too", str(REPO_ROOT) in sandbox["filesystem"]["denyRead"], sandbox["filesystem"])
         check("workspace: agent trusts the fixture cert", opts.env.get("NODE_EXTRA_CA_CERTS") == str(FAKE_SERVER.ca_cert.resolve()), opts.env)
         check_hooks(env, "workspace")
     finally:

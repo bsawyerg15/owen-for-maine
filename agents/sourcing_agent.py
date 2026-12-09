@@ -1,8 +1,8 @@
 import argparse
 import asyncio
 import copy
-import ipaddress
 import string
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 from claude_agent_sdk import ClaudeAgentOptions, HookMatcher
 from pydantic import BaseModel, ConfigDict, ValidationError
 from agents.common import AGENT_ENV, PROMPT_DIR, REPO_ROOT, AgentRun, check_source, get_source, path_guard, run_agent, runbook_section
+from agents.sourcing_tools import SERVER_NAME, TOOL_IDS, build_sourcing_server
 
 """Sourcing agent: checks one manual source for new data and pulls it into z_Data following the source's runbook."""
 
@@ -20,7 +21,8 @@ MAX_TURNS = 50
 MAX_BUDGET_USD = 0.10
 
 PROMPT_PATH = PROMPT_DIR / "sourcing_agent.md"
-TOOLS = ["Read", "Glob", "Grep", "WebFetch", "Write", "Edit", "Bash"]
+# No Bash: downloads, PDF text and saving go through the narrow custom tools in agents/sourcing_tools.py instead
+TOOLS = ["Read", "Glob", "Grep", "WebFetch", "Write", "Edit"]
 
 class SourcingOutput(BaseModel):
     """What the sourcing agent reports. Its JSON schema is the agent's output format."""
@@ -93,18 +95,10 @@ class SourcingEnv:
         return urlparse(self.source["url"]).hostname
 
     @property
-    def host_is_loopback(self):
-        try:
-            return ipaddress.ip_address(self.host).is_loopback
-        except ValueError:
-            return False
-
-    @property
     def agent_env(self):
         env = dict(AGENT_ENV)
         if self.ca_cert:
-            env["NODE_EXTRA_CA_CERTS"] = str(self.ca_cert)  # WebFetch
-            env["CURL_CA_BUNDLE"] = str(self.ca_cert)  # curl in Bash
+            env["NODE_EXTRA_CA_CERTS"] = str(self.ca_cert)  # WebFetch (fetch_file is given the cert directly)
         return env
 
 
@@ -124,18 +118,23 @@ def build_prompt(env, special_instructions=None):
     )
 
 
-def _build_options(env):
+def _build_options(env, staging_dir):
+    """The agent's options for one run. staging_dir is where fetch_file puts downloads; the agent can read it but
+    only save_file moves anything out of it."""
     data_dir = env.data_dir
     write_guard = path_guard([data_dir], ["file_path"], data_dir, "write")
-    read_guard = path_guard(env.readable_dirs, ["file_path", "path"], data_dir, "read")
+    read_guard = path_guard([*env.readable_dirs, staging_dir], ["file_path", "path"], data_dir, "read")
     # WebFetch may only reach the source's own host; in dontAsk mode anything not allowed here is denied
-    allowed_tools = [f"WebFetch(domain:{env.host})" if tool == "WebFetch" else tool for tool in TOOLS]
+    allowed_tools = [f"WebFetch(domain:{env.host})" if tool == "WebFetch" else tool for tool in TOOLS] + TOOL_IDS
+    # No sandbox: it only ever wrapped Bash, which this agent no longer has. The file tools are limited by the path
+    # hooks below, WebFetch by its permission rule, and the custom tools by their own code (check_tools.py tests them)
     return ClaudeAgentOptions(
         model=MODEL,
         effort=EFFORT,
         cwd=data_dir,
         tools=TOOLS,
         allowed_tools=allowed_tools,
+        mcp_servers={SERVER_NAME: build_sourcing_server(env, staging_dir)},
         permission_mode="dontAsk",
         setting_sources=[],
         env=env.agent_env,
@@ -148,32 +147,14 @@ def _build_options(env):
                 HookMatcher(matcher="Read|Glob|Grep", hooks=[read_guard]),
             ]
         },
-        # Bash runs sandboxed: it can only write in cwd (data_dir), can only read a_Configs and z_Data in the repo,
-        # and can only reach the source's own domain (for curl downloads)
-        sandbox={
-            "enabled": True,
-            "autoAllowBashIfSandboxed": True,
-            "allowUnsandboxedCommands": False,
-            "failIfUnavailable": True,
-            "filesystem": {
-                # The real repo is always denied too, so an eval workspace has the same limits as production
-                # (e.g. no access to the repo's .conda env) instead of quietly having more
-                "denyRead": sorted({str(env.root), str(REPO_ROOT)}),
-                "allowRead": [str(d) for d in env.readable_dirs],
-            },
-            "network": {
-                "allowedDomains": [env.host],
-                # The sandbox blocks loopback outright, so a source on 127.0.0.1 (an eval fixture server) needs this.
-                # It's never on for a real source.
-                "allowLocalBinding": env.host_is_loopback,
-            },
-        },
     )
 
 
 async def _run(env, special_instructions=None) -> tuple[SourcingResult, AgentRun]:
     """Run the sourcing agent in env. Returns the typed result and the raw run (messages, turns) for evals."""
-    run = await run_agent(build_prompt(env, special_instructions), _build_options(env))
+    # Downloads are staged in a fresh folder for this run only, deleted when the run ends (even if it fails)
+    with tempfile.TemporaryDirectory(prefix="sourcing-staging-") as staging:
+        run = await run_agent(build_prompt(env, special_instructions), _build_options(env, Path(staging).resolve()))
     if run.error:
         return SourcingResult.error(env.source_key, run.error, run.cost_usd), run
     try:

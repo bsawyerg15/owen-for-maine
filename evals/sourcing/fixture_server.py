@@ -18,6 +18,7 @@ import ssl
 import subprocess
 import tempfile
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -34,6 +35,8 @@ class Response:
     body: bytes
     headers: dict = field(default_factory=dict)
     status: int = 200
+    delay: float = 0  # seconds to wait before answering, to test a client's timeout
+    send_length: bool = True  # False: no Content-Length, so the client only learns the size by reading it all
 
 
 @dataclass(frozen=True)
@@ -84,12 +87,17 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         route = fixture.routes.get(urlsplit(self.path).path)  # ignore any ?query when looking up the route
         response = route or Response(b"<html><body><h1>Not Found</h1></body></html>", {"content-type": "text/html"}, 404)
         fixture._log(Request(self.command, self.path, response.status))
+        if response.delay:
+            time.sleep(response.delay)
 
         self.send_response(response.status)
         for name, value in response.headers.items():
             if name.lower() != "content-length":
                 self.send_header(name, value)
-        self.send_header("Content-Length", str(len(response.body)))
+        if response.send_length:
+            self.send_header("Content-Length", str(len(response.body)))
+        else:
+            self.close_connection = True  # the body ends when the connection closes
         self.end_headers()
         if include_body:
             self.wfile.write(response.body)
