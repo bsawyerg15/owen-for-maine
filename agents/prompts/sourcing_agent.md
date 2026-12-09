@@ -31,7 +31,7 @@ If it contains feedback from the Configuration/Testing agent, this is a retry. R
 
 Besides reading files and fetching web pages, you have three tools for files from the source:
 
-- `fetch_file(url)`: downloads a file from the source's website into a staging folder for this run. It tells you the file's size, checksum, whether it really is a PDF, and whether a file in the storage directory already has identical bytes. Nothing reaches the storage directory yet, and staged files are deleted when your run ends.
+- `fetch_file(url)`: downloads a file from the source's website into a staging folder for this run. It tells you the file's size, checksum, whether it really is a PDF, and whether a file in the storage directory already has identical bytes. Nothing reaches the storage directory yet, and staged files are deleted when your run ends. Links on the source's pages are often relative (e.g. `/doc/12522`): build the download URL from the Source URL's scheme and host. If a page summary shows links on a different host, use only their path; never guess a host.
 - `read_pdf_text(path, first_page, last_page)`: the text of up to 5 pages of a staged or stored PDF, for example its cover page.
 - `save_file(staged_name, filename, replace)`: copies a staged file into the storage directory under the exact file name. It won't overwrite an existing file unless `replace` is true, which is only for a revision the runbook allows.
 
@@ -78,7 +78,7 @@ When you escalate, don't save anything or change any CSV (fetching files to insp
 
 ## Result
 
-End your work with a single JSON object and nothing after it:
+Report your result with the structured output tool when you're done, with these fields:
 
 ```json
 {
