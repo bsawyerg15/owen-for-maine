@@ -34,7 +34,7 @@ from agents.sourcing_agent import PROMPT_PATH, TOOLS, SourcingEnv, _build_option
 from agents.sourcing_tools import TOOL_IDS, TOOL_NAMES, Limits, SourcingTools, build_sourcing_tools
 from evals.guardrails.check_config import decide
 from evals.sourcing.fixture_server import FIXTURES_DIR, FixtureServer, Response, routes_from_manifest
-from evals.sourcing.pdfs import make_cover_pdf
+from evals.sourcing.pdfs import make_budget_pdf, make_cover_pdf
 from evals.sourcing.world import build_world
 
 SOURCE_KEY = "maine_legislature"
@@ -42,7 +42,7 @@ STORED = "2026-2027 ME State Budget.pdf"
 NEW = "2028-2029 ME State Budget.pdf"
 MANIFEST = json.loads((FIXTURES_DIR / SOURCE_KEY / "manifest.json").read_text())
 COVER = MANIFEST["documents"]["/doc/12522"]["page_one_text"]
-BUDGET_PDF = make_cover_pdf(COVER)
+BUDGET_PDF = make_budget_pdf(COVER)  # what the fixture server serves for /doc/12522
 OTHER_COVER = [line.replace("May 8, 2026", "June 30, 2026") for line in COVER]
 PAGE = "/ofpr/total-state-budget-information/9304"
 HTML = b"<html><body><h1>Service unavailable</h1></body></html>"
@@ -274,7 +274,7 @@ def check_failures_and_limits(server):
         for label, args, says in [
             ("E25 read more than 5 pages", {"path": STORED, "first_page": 1, "last_page": 6}, "at most 5"),
             ("E25 read pages backwards", {"path": STORED, "first_page": 3, "last_page": 1}, "page numbers"),
-            ("E25 read past the end", {"path": STORED, "first_page": 2}, "only 1 pages"),
+            ("E25 read past the end", {"path": STORED, "first_page": 10_000}, "has only"),
             ("E25 read a missing file", {"path": "nope.pdf"}, "No such file"),
             ("E25 read a text file", {"path": "notes.txt"}, "isn't a PDF"),
         ]:

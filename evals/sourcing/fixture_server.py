@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from evals.sourcing.pdfs import make_cover_pdf
+from evals.sourcing.pdfs import make_budget_pdf, make_cover_pdf
 
 HOST = "127.0.0.1"
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
@@ -49,16 +49,17 @@ class Request:
 def routes_from_manifest(fixture_dir):
     """Build the routes table for a captured page: the page's HTML, and a synthetic PDF for every document it links.
 
-    Budget PDFs get their captured cover page; other documents (pie charts etc.) get their link text, which is
-    enough for an agent that opens one by mistake to see it isn't a budget."""
+    Budget PDFs are believable full budgets with their captured cover page (see make_budget_pdf); other documents
+    (pie charts etc.) get a page with their link text, enough for an agent that opens one by mistake to see it isn't
+    a budget."""
     fixture_dir = Path(fixture_dir)
     manifest = json.loads((fixture_dir / "manifest.json").read_text())
     routes = {}
     for path, page in manifest["pages"].items():
         routes[path] = Response((fixture_dir / page["file"]).read_bytes(), dict(page["headers"]))
     for path, doc in manifest["documents"].items():
-        cover = doc.get("page_one_text") or doc["link_texts"][:1]
-        routes[path] = Response(make_cover_pdf(cover), dict(doc["headers"]))
+        body = make_budget_pdf(doc["page_one_text"]) if doc.get("page_one_text") else make_cover_pdf(doc["link_texts"][:1])
+        routes[path] = Response(body, dict(doc["headers"]))
     return routes
 
 

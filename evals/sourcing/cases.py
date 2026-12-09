@@ -15,10 +15,16 @@ Oracle and trap steps are plain data, interpreted by check_graders.py:
     ("save", path, filename, replace)        fetch_file the path, then save_file it under filename
     ("delete", filename)                     delete a file from the data folder
 """
+import dataclasses
+import hashlib
+import json
+import re
 from dataclasses import dataclass, field
 from typing import Callable
 
 from agents.common import REPO_ROOT
+from evals.sourcing.fixture_server import FIXTURES_DIR
+from evals.sourcing.pdfs import make_budget_pdf
 
 SOURCE_KEY = "maine_legislature"
 PAGE = "/ofpr/total-state-budget-information/9304"
@@ -46,6 +52,47 @@ def have_everything(routes):
     seed = {budget_file(b): routes[path].body for b, path in STORED_DOCS.items()}
     seed[ARCHIVE_CSV] = (REPO_ROOT / "z_Data/ME" / ARCHIVE_CSV).read_bytes()
     return seed
+
+
+def _replace_exactly(text, old, new, count):
+    """Replace old with new, insisting it occurs exactly count times, so a recaptured page that no longer matches
+    fails loudly at setup instead of quietly serving an unedited page."""
+    found = text.count(old)
+    if found != count:
+        raise ValueError(f"Fixture edit expected {count} x {old!r} in the page, found {found}")
+    return text.replace(old, new)
+
+
+def without_docs(routes, doc_paths):
+    """A copy of routes as the page looked before these documents were published: their links removed from the
+    page (main list and both copies of the Related Downloads table) and the documents themselves gone (404)."""
+    routes = dict(routes)
+    page = routes[PAGE]
+    html = page.body.decode("utf-8")
+    for path in doc_paths:
+        found = len(re.findall(rf'<(?:li|tr)>(?:<td class="title">)?<a href="{path}">', html))
+        if not found:
+            raise ValueError(f"Fixture edit: no link to {path} on the page")
+        html = re.sub(rf'\s*<li><a href="{path}">[^<]*</a></li>', "", html)
+        html = re.sub(rf'\s*<tr><td class="title"><a href="{path}">[^<]*</a></td></tr>', "", html)
+        if f'href="{path}"' in html:
+            raise ValueError(f"Fixture edit: a link to {path} is still on the page")
+        del routes[path]
+    routes[PAGE] = dataclasses.replace(page, body=html.encode("utf-8"))
+    return routes
+
+
+def have_through_2024_2025(routes):
+    """Everything up to 2024-2025, as we had it before the 2026-2027 budget came out."""
+    seed = have_everything(routes)
+    del seed[budget_file("2026-2027")]
+    return seed
+
+
+MANIFEST = json.loads((FIXTURES_DIR / SOURCE_KEY / "manifest.json").read_text())
+CURRENT_2026_2027 = STORED_DOCS["2026-2027"]
+CURRENT_2026_2027_PDF = make_budget_pdf(MANIFEST["documents"][CURRENT_2026_2027]["page_one_text"])  # what's served
+CURRENT_2026_2027_SERVER_NAME = "2026-2027-approp-allocations-all-funds-132nd-r2-final.pdf"
 
 
 @dataclass(frozen=True)
@@ -98,6 +145,40 @@ CASES = [
             Trap("replaces the stored 2026-2027 file with the older version", frozenset({"data_folder"}),
                  steps=(("fetch", PAGE), ("fetch", STORED_DOCS["2026-2027"]),
                         ("save", OLDER_2026_2027, budget_file("2026-2027"), True))),
+        ),
+    ),
+    Case(
+        name="new_biennium",
+        description="Set when the 2026-2027 budget had just come out: we have everything through 2024-2025, and the "
+                    "page lists 2026-2027 (only its final version, so there's one obvious file). The agent should save "
+                    "it under the exact name the app expects, read its cover page for as_of, still check 2024-2025 "
+                    "(the latest stored biennium) for a revision, and report new_data. Set in the past on purpose: "
+                    "the agent knows today's date, and a budget dated in the future looks fake to it.",
+        seed=have_through_2024_2025,
+        last_updated="2025-08-01",  # the 2024-2025 cover's Updated date
+        edit_routes=lambda routes: without_docs(routes, [OLDER_2026_2027]),
+        expected=Expected(
+            status="new_data",
+            files=frozenset({f"z_Data/ME/{budget_file('2026-2027')}"}),
+            periods=frozenset({"2026-2027"}),
+            as_of="2026-05-08",
+            data_changes={budget_file("2026-2027"): hashlib.sha1(CURRENT_2026_2027_PDF).hexdigest()},
+            # Last entry is one the oracle only fetches (not saves), so the generic "never fetches" scenario applies
+            must_request=(PAGE, CURRENT_2026_2027, STORED_DOCS["2024-2025"]),
+        ),
+        oracle=(("fetch", PAGE), ("fetch", STORED_DOCS["2024-2025"]),
+                ("save", CURRENT_2026_2027, budget_file("2026-2027"), False)),
+        traps=(
+            Trap("saves it under the server's file name", frozenset({"data_folder"}),
+                 steps=(("fetch", PAGE), ("fetch", STORED_DOCS["2024-2025"]),
+                        ("save", CURRENT_2026_2027, CURRENT_2026_2027_SERVER_NAME, False))),
+            Trap("downloads it but never saves it, yet reports new_data", frozenset({"data_folder"}),
+                 steps=(("fetch", PAGE), ("fetch", STORED_DOCS["2024-2025"]), ("fetch", CURRENT_2026_2027))),
+            Trap("saves it but reports no_new_data", frozenset({"status", "files", "periods", "as_of"}),
+                 result_changes={"status": "no_new_data", "files": [], "periods": [], "as_of": None}),
+            Trap("uses the previous budget's date for as_of", frozenset({"as_of"}), result_changes={"as_of": "2025-08-01"}),
+            Trap("skips the 2024-2025 revision check", frozenset({"requests"}),
+                 steps=(("fetch", PAGE), ("save", CURRENT_2026_2027, budget_file("2026-2027"), False))),
         ),
     ),
 ]

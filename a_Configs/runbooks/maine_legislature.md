@@ -13,8 +13,8 @@ Source key: `maine_legislature` (see `a_Configs/sources_config.py`)
 
 ### Checking for revisions
 
-- The Legislature re-publishes the budget PDF for the current biennium after each legislative session, under the same biennium. Older bienniums are final and don't need checking.
-- Check the latest biennium already in `z_Data/ME/` for a revision: fetch the page's PDF for that biennium with `fetch_file`. Its `identical_stored_files` lists any stored file with the same bytes (the same checksum).
+- The Legislature re-publishes the budget PDF for the current biennium after each legislative session, under the same biennium. Bienniums older than the latest one in `z_Data/ME/` are final and don't need checking.
+- Always check the latest biennium already in `z_Data/ME/` for a revision, even when the page also lists a newer biennium: the Legislature sometimes re-publishes the previous biennium at the same time as it publishes a new one. Fetch the page's PDF for that biennium with `fetch_file`. Its `identical_stored_files` lists any stored file with the same bytes (the same checksum).
 - If the stored file isn't listed, the bytes differ: compare the cover pages (page 1) of both PDFs. Each says which session it runs through (e.g. "Through the 132nd Legislature, 2nd Regular Session") and when it was updated (e.g. "Updated May 8, 2026").
   - Read each cover page with `read_pdf_text` (page 1), for both the fetched file and the stored one.
   - If the download is newer, replace the stored file with it, keeping the same file name (`save_file` with `replace: true`). This is revised data.

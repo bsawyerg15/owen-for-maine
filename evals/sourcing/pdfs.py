@@ -8,6 +8,9 @@ into the workspace and the same file served by the fixture server have the same 
 revision changes the text, and with it the checksum.
 """
 
+import functools
+import hashlib
+
 PAGE_WIDTH, PAGE_HEIGHT = 612, 792  # US Letter, in points
 FONT_SIZE = 12
 LINE_HEIGHT = 16
@@ -68,3 +71,72 @@ def make_cover_pdf(cover_lines, extra_pages=0):
     """A budget-like PDF: the cover text on page 1, then optional filler pages."""
     filler = [[f"Page {n}"] for n in range(2, extra_pages + 2)]
     return make_pdf([cover_lines, *filler])
+
+
+# A believable budget: an agent deciding whether a download is the real thing looks at the page count, the size and
+# the first few pages, so fakes need all three to look right (a 1-page, 900-byte "budget" gets escalated as a stub).
+# The numbers are made up but deterministic.
+BUDGET_DEPARTMENTS = [
+    "DEPARTMENT OF ADMINISTRATIVE AND FINANCIAL SERVICES", "DEPARTMENT OF AGRICULTURE, CONSERVATION AND FORESTRY",
+    "ATTORNEY GENERAL", "DEPARTMENT OF CORRECTIONS", "DEPARTMENT OF DEFENSE, VETERANS AND EMERGENCY MANAGEMENT",
+    "DEPARTMENT OF ECONOMIC AND COMMUNITY DEVELOPMENT", "DEPARTMENT OF EDUCATION", "DEPARTMENT OF ENVIRONMENTAL PROTECTION",
+    "DEPARTMENT OF HEALTH AND HUMAN SERVICES", "DEPARTMENT OF INLAND FISHERIES AND WILDLIFE", "JUDICIAL DEPARTMENT",
+    "DEPARTMENT OF LABOR", "LEGISLATURE", "DEPARTMENT OF MARINE RESOURCES", "DEPARTMENT OF PUBLIC SAFETY",
+    "DEPARTMENT OF PROFESSIONAL AND FINANCIAL REGULATION", "SECRETARY OF STATE", "DEPARTMENT OF TRANSPORTATION",
+    "TREASURER OF STATE", "UNIVERSITY OF MAINE SYSTEM",
+]
+BUDGET_FUNDS = ["GENERAL FUND", "HIGHWAY FUND", "FEDERAL EXPENDITURES FUND", "OTHER SPECIAL REVENUE"]
+BUDGET_PAGES = 400
+LINES_PER_PAGE = 36
+
+
+def _amount(*key):
+    """A deterministic dollar amount for a key, e.g. ("GENERAL FUND", "LEGISLATURE", 0)."""
+    return int(hashlib.sha1("|".join(map(str, key)).encode()).hexdigest()[:8], 16) % 300_000_000
+
+
+def _cover_value(cover_lines, prefix, default):
+    return next((line[len(prefix):] for line in cover_lines if line.startswith(prefix)), default)
+
+
+@functools.lru_cache(maxsize=32)
+def _budget_pdf(cover_lines):
+    biennium = next((line[:9] for line in cover_lines if line.endswith(" Biennium")), "2026-2027")
+    first, second = int(biennium[:4]), int(biennium[5:9])
+    years = f"{first - 1}-{str(first)[2:]} {first}-{str(second)[2:]}"
+    session = _cover_value(cover_lines, "Through the ", "Legislature").upper()
+    updated = _cover_value(cover_lines, "Updated ", "")
+
+    # Summary ("Table of Contents") pages: each department's funds for the two years, ending with the grand totals
+    summary = []
+    for page_no, dept in enumerate(BUDGET_DEPARTMENTS, start=1):
+        summary.append(f"{page_no} {dept}")
+        summary += [f"{fund} {_amount(fund, dept, biennium, 0):,} {_amount(fund, dept, biennium, 1):,}" for fund in BUDGET_FUNDS]
+    summary.append("GRAND TOTALS - ALL DEPARTMENTS")
+    summary += [f"{fund} {sum(_amount(fund, d, biennium, 0) for d in BUDGET_DEPARTMENTS):,} "
+                f"{sum(_amount(fund, d, biennium, 1) for d in BUDGET_DEPARTMENTS):,}" for fund in BUDGET_FUNDS]
+    header = ["Total Appropriations and Allocations", session, f"Updated {updated}", "Table of Contents",
+              f"Page Department/Agency {years}"]
+    per_page = LINES_PER_PAGE - len(header) - 1
+    chunks = [summary[i:i + per_page] for i in range(0, len(summary), per_page)]
+    summary_pages = [header + chunk + [f"Table of Contents - Page {n} of {len(chunks)}"]
+                     for n, chunk in enumerate(chunks, start=1)]
+
+    # Detail pages: initiatives with fund totals, like the body of the real document
+    detail_pages = []
+    for n in range(BUDGET_PAGES - 1 - len(summary_pages)):
+        dept = BUDGET_DEPARTMENTS[n * len(BUDGET_DEPARTMENTS) // BUDGET_PAGES]
+        lines = [dept.title()]
+        while len(lines) < LINES_PER_PAGE - 6:
+            fund = BUDGET_FUNDS[len(lines) % len(BUDGET_FUNDS)]
+            a, b = _amount(fund, dept, n, len(lines), 0) % 5_000_000, _amount(fund, dept, n, len(lines), 1) % 5_000_000
+            lines += [f"Program {n:03d}-{len(lines):02d}", "Initiative: Provides funding for program operations.",
+                      f"{fund} {years}", f"All Other ${a:,} ${b:,}", f"{fund} TOTAL ${a:,} ${b:,}"]
+        detail_pages.append(lines)
+    return make_pdf([list(cover_lines), *summary_pages, *detail_pages])
+
+
+def make_budget_pdf(cover_lines):
+    """A believable full budget PDF: the given cover, summary pages in the Legislature's format, and detail pages,
+    about 400 pages in all. Deterministic: the same cover always gives the same bytes."""
+    return _budget_pdf(tuple(cover_lines))
