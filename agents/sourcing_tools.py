@@ -5,7 +5,7 @@ website, read the text of a PDF's cover page, and put a downloaded file into the
 of those and nothing else.
 
 These tools run in our own Python process, not in Claude Code's sandbox, so the limits below are the only limits.
-They're checked by evals/guardrails/check_tools.py.
+They're tested by tests/agents/test_sourcing_tools.py.
 
     fetch_file(url)                             -> download into this run's staging folder
     read_pdf_text(path, first_page, last_page)  -> text of a few pages of a staged or stored PDF

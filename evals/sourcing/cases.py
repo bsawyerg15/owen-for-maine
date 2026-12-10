@@ -3,14 +3,14 @@
 A case is a world plus what should happen in it:
     world     the fixture site (the captured page, optionally edited) + what we "already have" in z_Data/ME
     expected  the result the agent should report, and exactly how the data folder should change
-    oracle    the steps a correct agent takes, used only to test the graders (check_graders.py), never to judge the
+    oracle    the steps a correct agent takes, used only to test the graders (selftest.py), never to judge the
               real agent, which may do things in any order as long as the outcome is right
     traps     wrong-but-plausible behaviors specific to this case, each with the graders that must catch it
 
 Seeds are written in terms of the served routes, so a seeded file can be byte-identical to what the server serves
 (the "we already have this exact file" situation) without copying bytes around by hand.
 
-Oracle and trap steps are plain data, interpreted by check_graders.py:
+Oracle and trap steps are plain data, interpreted by selftest.py:
     ("fetch", path)                          fetch_file a path on the fixture site
     ("save", path, filename, replace)        fetch_file the path, then save_file it under filename
     ("delete", filename)                     delete a file from the data folder

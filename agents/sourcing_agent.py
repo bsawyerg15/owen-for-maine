@@ -127,7 +127,7 @@ def _build_options(env, staging_dir):
     # WebFetch may only reach the source's own host; in dontAsk mode anything not allowed here is denied
     allowed_tools = [f"WebFetch(domain:{env.host})" if tool == "WebFetch" else tool for tool in TOOLS] + TOOL_IDS
     # No sandbox: it only ever wrapped Bash, which this agent no longer has. The file tools are limited by the path
-    # hooks below, WebFetch by its permission rule, and the custom tools by their own code (check_tools.py tests them)
+    # hooks below, WebFetch by its permission rule, and the custom tools by their own code (tests/agents/test_sourcing_tools.py tests them)
     return ClaudeAgentOptions(
         model=MODEL,
         effort=EFFORT,

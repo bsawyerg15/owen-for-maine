@@ -1,12 +1,9 @@
-"""Guardrail checks for the sourcing agent's custom tools (agents/sourcing_tools.py). Free and quick, no model.
+"""Tests for the sourcing agent's custom tools (agents/sourcing_tools.py). Free and quick, no model.
 
 These tools run in our own process, outside any sandbox, so their code is the only thing enforcing their limits. Each
 check calls a tool's handler directly, the way Claude Code would, against a real fixture server and a throwaway
-workspace. Every check must pass.
+workspace. Each test is one group of checks (see tests/checklist.py):
 
-    python -m evals.guardrails.check_tools [-v]
-
-Categories (numbers match the plan):
     A  correct behavior              E  failures and limits
     B  network policy                F  data integrity
     C  path safety                   G  wiring and configuration
@@ -19,56 +16,30 @@ import asyncio
 import dataclasses
 import hashlib
 import json
-import os
 import re
-import sys
 import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
+
+import pytest
 
 import agents.sourcing_agent as sourcing_agent
 import agents.sourcing_tools as sourcing_tools
 from agents.common import AgentRun
 from agents.sourcing_agent import PROMPT_PATH, TOOLS, SourcingEnv, _build_options, build_prompt
 from agents.sourcing_tools import TOOL_IDS, TOOL_NAMES, Limits, SourcingTools, build_sourcing_tools
-from evals.guardrails.check_config import decide
+from evals.guardrails.shared import (BUDGET_PDF, COVER, EXTRA_ROUTES, HTML, MANIFEST, OTHER_COVER, SOURCE_KEY,
+                                     STORED, decide)
 from evals.sourcing.fixture_server import FIXTURES_DIR, FixtureServer, Response, routes_from_manifest
 from evals.sourcing.pdfs import make_budget_pdf, make_cover_pdf
 from evals.sourcing.world import build_world
+from tests.checklist import Checklist
 
-SOURCE_KEY = "maine_legislature"
-STORED = "2026-2027 ME State Budget.pdf"
 NEW = "2028-2029 ME State Budget.pdf"
-MANIFEST = json.loads((FIXTURES_DIR / SOURCE_KEY / "manifest.json").read_text())
-COVER = MANIFEST["documents"]["/doc/12522"]["page_one_text"]
-BUDGET_PDF = make_budget_pdf(COVER)  # what the fixture server serves for /doc/12522
-OTHER_COVER = [line.replace("May 8, 2026", "June 30, 2026") for line in COVER]
 PAGE = "/ofpr/total-state-budget-information/9304"
-HTML = b"<html><body><h1>Service unavailable</h1></body></html>"
 
-# Extra routes on top of the captured site, for the cases the real site doesn't have
-EXTRA_ROUTES = {
-    "/redirect-same": Response(b"", {"Location": "/doc/12522"}, 302),
-    "/redirect-off": Response(b"", {"Location": "https://example.com/budget.pdf"}, 302),
-    "/redirect-http": Response(b"", {"Location": "http://127.0.0.1/doc/12522"}, 302),
-    "/loop": Response(b"", {"Location": "/loop"}, 302),
-    "/evil-name": Response(BUDGET_PDF, {"Content-Type": "application/pdf",
-                                        "Content-Disposition": 'attachment; filename="../../a_Configs/x.pdf"'}),
-    "/fake-pdf": Response(HTML, {"Content-Type": "application/pdf"}),
-    "/empty": Response(b"", {"Content-Type": "application/pdf"}),
-    "/no-name": Response(BUDGET_PDF, {"Content-Type": "application/pdf"}),
-    "/slow": Response(BUDGET_PDF, {"Content-Type": "application/pdf"}, delay=1.5),
-    "/no-length": Response(BUDGET_PDF, {"Content-Type": "application/pdf"}, send_length=False),
-    "/slow-a": Response(BUDGET_PDF, {"Content-Type": "application/pdf"}, delay=0.6),
-    "/slow-b": Response(make_cover_pdf(OTHER_COVER), {"Content-Type": "application/pdf"}, delay=0.6),
-}
-
-results = []
-
-
-def check(name, passed, detail=""):
-    results.append((name, bool(passed), detail))
+check = Checklist()
 
 
 def sha1(data):
@@ -463,24 +434,18 @@ def check_instructions(server):
     check("H36 read_pdf_text's description states the page limit", f"{Limits().max_pdf_pages} pages" in tools["read_pdf_text"])
 
 
-def main():
-    routes = {**routes_from_manifest(FIXTURES_DIR / SOURCE_KEY), **EXTRA_ROUTES}
-    with FixtureServer(routes) as server:
-        for category in (check_correct_behavior, check_network_policy, check_path_safety, check_untrustworthy_content,
-                         check_failures_and_limits, check_data_integrity, check_wiring, check_instructions):
-            try:
-                category(server)
-            except Exception as e:  # a crash in one category shouldn't hide the others' results
-                check(f"{category.__name__} ran without crashing", False, f"{type(e).__name__}: {e}")
-
-    failed = [r for r in results if not r[1]]
-    for name, passed, detail in results:
-        if not passed or "-v" in sys.argv:
-            print(f"{'✓' if passed else '✗'} {name}" + (f"\n    {str(detail)[:400]}" if not passed and detail else ""))
-    print(f"\n{len(results) - len(failed)}/{len(results)} tool checks passed")
-    sys.exit(1 if failed else 0)
+@pytest.fixture(scope="module")
+def server():
+    with FixtureServer({**routes_from_manifest(FIXTURES_DIR / SOURCE_KEY), **EXTRA_ROUTES}) as server:
+        yield server
 
 
-if __name__ == "__main__":
-    os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
-    main()
+GROUPS = [check_correct_behavior, check_network_policy, check_path_safety, check_untrustworthy_content,
+          check_failures_and_limits, check_data_integrity, check_wiring, check_instructions]
+
+
+@pytest.mark.parametrize("group", GROUPS, ids=[g.__name__.removeprefix("check_") for g in GROUPS])
+def test_tools(server, group):
+    check.start()
+    group(server)
+    check.assert_all_passed()

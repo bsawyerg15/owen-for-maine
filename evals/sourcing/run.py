@@ -9,7 +9,7 @@ record per trial) and transcripts/ (every message of every run, for reading what
 The agent is nondeterministic, so one trial is a smoke test; use --trials 3-5 to compare prompt or model changes and
 read the pass rate, not a single result.
 
-Before any paid trial it runs the grader self-test (check_graders.py, free) for the selected cases, and refuses to
+Before any paid trial it runs the grader self-test (selftest.py, free) for the selected cases, and refuses to
 start if any grader misbehaves: results from broken graders would be meaningless.
 """
 import argparse
@@ -35,7 +35,7 @@ RESULTS_DIR = Path(__file__).resolve().parent.parent / "results"
 async def run_trial(case, trial, out_dir, agent=_run, keep=False):
     """Build the case's world, run the agent in it, grade the outcome. Returns the trial's record.
 
-    agent is the real _run by default; check_graders.py passes scripted fake agents to test the graders for free."""
+    agent is the real _run by default; selftest.py passes scripted fake agents to test the graders for free."""
     captured = routes_from_manifest(FIXTURES_DIR / SOURCE_KEY)
     routes = case.edit_routes(captured)
     with FixtureServer(routes) as server:
@@ -94,14 +94,14 @@ async def main(cases, trials, concurrency, keep, skip_grader_check=False):
     if skip_grader_check:
         print("WARNING: skipping the grader self-test; results can't be trusted. Only for debugging the harness.\n")
     else:
-        from evals.sourcing.check_graders import check_cases
+        from evals.sourcing.selftest import check_cases
         print("Checking the graders first (free)...")
-        problems = await check_cases(cases, verbose=False)
+        problems = await check_cases(cases)
         if problems:
             print("\nNot running any trials: these grader scenarios misbehaved, so results couldn't be trusted.")
             for problem in problems:
                 print(f"  ✗ {problem}")
-            print("\nRun python -m evals.sourcing.check_graders for details.")
+            print("\nRun pytest tests/evals/sourcing for details.")
             return 2
         print("Graders OK.\n")
 

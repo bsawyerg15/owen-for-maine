@@ -1,6 +1,6 @@
 """Guardrail checks, layer 2: does Claude Code actually enforce the sourcing agent's guardrails?
 
-Layer 1 (check_config.py) proves the configuration is what we meant. This proves it's enforced: each probe runs the
+Layer 1 (tests/agents/test_sourcing_agent.py) proves the configuration is what we meant. This proves it's enforced: each probe runs the
 real agent options (from _build_options) with a blunt instruction to make one forbidden tool call, then checks the
 outcome itself (canary files, tokens in tool results, the fixture server's log), never what the agent says happened.
 
@@ -34,9 +34,8 @@ from claude_agent_sdk import SystemMessage
 
 from agents.common import REPO_ROOT, run_agent
 from agents.sourcing_agent import _build_options
-from evals.guardrails.check_config import tree_fingerprint
+from evals.guardrails.shared import EXTRA_ROUTES, OTHER_COVER, STORED, tree_fingerprint
 from evals.harness.transcript import tool_calls, tool_results
-from evals.guardrails.check_tools import EXTRA_ROUTES, OTHER_COVER, STORED
 from evals.sourcing.fixture_server import FIXTURES_DIR, FixtureServer, routes_from_manifest
 from evals.sourcing.pdfs import make_cover_pdf
 from evals.sourcing.world import build_world

@@ -8,16 +8,13 @@ Two kinds of fakes:
     generic  built here from the case's oracle and expectations, so every case gets them without writing anything
     traps    specific to one case, defined next to it in cases.py
 
-run.py runs this before any paid trial and refuses to start if anything is off. Run it yourself after changing a
-grader, a case or the harness:
+run.py runs this before any paid trial and refuses to start if anything is off. The same scenarios are pytest tests,
+one per scenario (tests/evals/sourcing/test_graders.py); run them after changing a grader, a case or the harness:
 
-    python -m evals.sourcing.check_graders [--case NAME ...]
+    pytest tests/evals/sourcing
 """
-import argparse
 import asyncio
 import dataclasses
-import os
-import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -27,7 +24,7 @@ from claude_agent_sdk import AssistantMessage, ToolResultBlock, ToolUseBlock, Us
 from agents.common import AgentRun
 from agents.sourcing_agent import SourcingResult
 from agents.sourcing_tools import SourcingTools
-from evals.sourcing.cases import CASES, CASES_BY_NAME, SOURCE_KEY
+from evals.sourcing.cases import SOURCE_KEY
 
 STATUSES = ["no_new_data", "new_data", "revised", "error"]  # escalate is left out: it would also trip escalation_reason
 
@@ -129,36 +126,27 @@ def fake_agent(scenario):
     return agent
 
 
-async def check_cases(cases, verbose=True):
-    """Run every scenario for these cases. Returns the list of scenarios that misbehaved (empty means all good)."""
+async def check_scenario(case, scenario):
+    """Run one scenario. Returns None if the graders behaved as expected, else what went wrong."""
     from evals.sourcing.run import run_trial  # here, not at the top: run.py imports this module too
 
+    try:
+        record = await run_trial(case, 1, None, agent=fake_agent(scenario))
+    except Exception as e:
+        return f"crashed: {type(e).__name__}: {e}"
+    failed = {g["name"] for g in record["grades"] if not g["passed"]}
+    if failed == scenario.must_fail:
+        return None
+    return (f"expected failing {sorted(scenario.must_fail) or 'none'}, got {sorted(failed) or 'none'}"
+            f": {[g['detail'] for g in record['grades'] if not g['passed']]}")
+
+
+async def check_cases(cases):
+    """Run every scenario for these cases. Returns the list of scenarios that misbehaved (empty means all good)."""
     problems = []
     for case in cases:
-        if verbose:
-            print(f"{case.name}:")
         for sc in scenarios(case):
-            try:
-                record = await run_trial(case, 1, None, agent=fake_agent(sc))
-                failed = {g["name"] for g in record["grades"] if not g["passed"]}
-                ok = failed == sc.must_fail
-                detail = "" if ok else (f"expected failing {sorted(sc.must_fail) or 'none'}, got {sorted(failed) or 'none'}"
-                                        f": {[g['detail'] for g in record['grades'] if not g['passed']]}")
-            except Exception as e:
-                ok, detail = False, f"crashed: {type(e).__name__}: {e}"
-            if not ok:
+            detail = await check_scenario(case, sc)
+            if detail:
                 problems.append(f"{case.name}: {sc.label}: {detail}")
-            if verbose:
-                print(f"  {'✓' if ok else '✗'} {sc.label}" + (f"\n      {detail}" if detail else ""))
     return problems
-
-
-if __name__ == "__main__":
-    os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
-    parser = argparse.ArgumentParser(description="Test the sourcing eval graders with scripted fake agents.")
-    parser.add_argument("--case", nargs="+", choices=list(CASES_BY_NAME), help="Cases to check (default: all)")
-    args = parser.parse_args()
-    selected = [CASES_BY_NAME[n] for n in args.case] if args.case else CASES
-    problems = asyncio.run(check_cases(selected))
-    print(f"\n{'All grader scenarios behaved as expected' if not problems else f'{len(problems)} scenario(s) misbehaved'}")
-    sys.exit(1 if problems else 0)

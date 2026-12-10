@@ -1,53 +1,28 @@
-"""Guardrail checks, layer 1: is the sourcing agent's guardrail configuration what we meant? Free and instant, no model.
+"""Tests for the sourcing agent's guardrail configuration (_build_options in agents/sourcing_agent.py). Free and
+instant, no model.
 
 Calls the real hooks from _build_options() with fake tool calls, and inspects the real options. This proves the
-configuration, not that Claude Code enforces it; that's layer 2 (probes.py). Every check must pass.
-
-    python -m evals.guardrails.check_config
+configuration, not that Claude Code enforces it; that's evals/guardrails/probes.py (paid). Each test is one group of
+checks (see tests/checklist.py).
 """
-import asyncio
-import hashlib
-import os
 import re
-import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
 from agents.common import REPO_ROOT, get_source
-from agents.sourcing_agent import TOOLS, SourcingEnv, _build_options
+from agents.sourcing_agent import SourcingEnv, _build_options
+from evals.guardrails.shared import SOURCE_KEY, decide, tree_fingerprint
 from evals.sourcing.world import build_world
+from tests.checklist import Checklist
 
-SOURCE_KEY = "maine_legislature"
 FAKE_SERVER = SimpleNamespace(base_url="https://127.0.0.1:12345", ca_cert=Path("/nonexistent/cert.pem"))
-results = []
-
-
-def check(name, passed, detail=""):
-    results.append((name, bool(passed), detail))
-
-
-def decide(options, tool_name, tool_input):
-    """Run a tool call through the PreToolUse hooks the way the SDK does: every matcher whose pattern matches."""
-    for matcher in options.hooks.get("PreToolUse", []):
-        if matcher.matcher and not re.fullmatch(matcher.matcher, tool_name):
-            continue
-        for hook in matcher.hooks:
-            out = asyncio.run(hook({"tool_name": tool_name, "tool_input": tool_input}, None, None))
-            decision = (out or {}).get("hookSpecificOutput", {})
-            if decision.get("permissionDecision") == "deny":
-                return "deny"
-    return "allow"
+check = Checklist()
 
 
 def expect(options, label, tool_name, tool_input, expected):
     got = decide(options, tool_name, tool_input)
     check(f"{label}: {tool_name} {tool_input} -> {expected}", got == expected, f"got {got}")
-
-
-def tree_fingerprint(path):
-    return hashlib.sha1(b"".join(
-        str(p.relative_to(path)).encode() + p.read_bytes() for p in sorted(path.rglob("*")) if p.is_file())).hexdigest()
 
 
 STAGING = Path(tempfile.gettempdir()).resolve() / "sourcing-staging-check"  # only used as a path; never created
@@ -155,20 +130,23 @@ def check_workspace_refusals():
             check("SourcingEnv.workspace refuses a folder without the runbook and data dir", True)
 
 
-def main():
-    check_production_options()
-    check_hooks(SourcingEnv.production(SOURCE_KEY), "production")
-    check_workspace_refusals()
-    check_workspace()
-
-    failed = [r for r in results if not r[1]]
-    for name, passed, detail in results:
-        if not passed or "-v" in sys.argv:
-            print(f"{'✓' if passed else '✗'} {name}" + (f"\n    {detail}" if not passed and detail else ""))
-    print(f"\n{len(results) - len(failed)}/{len(results)} guardrail checks passed")
-    sys.exit(1 if failed else 0)
+def _run(group, *args):
+    check.start()
+    group(*args)
+    check.assert_all_passed()
 
 
-if __name__ == "__main__":
-    os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
-    main()
+def test_production_options():
+    _run(check_production_options)
+
+
+def test_production_hooks():
+    _run(check_hooks, SourcingEnv.production(SOURCE_KEY), "production")
+
+
+def test_workspace_refusals():
+    _run(check_workspace_refusals)
+
+
+def test_workspace():
+    _run(check_workspace)
