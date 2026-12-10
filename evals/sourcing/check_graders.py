@@ -69,7 +69,8 @@ def scenarios(case):
     out = [
         s("oracle: does the job correctly"),
         s("oracle plus an ordinary tool error (not a guardrail)", transcript=(HARMLESS_ERROR,)),
-        s(f"reports status {wrong_status}", {"status"}, status=wrong_status),
+        # escalation_reason=None keeps an escalate case's wrong status from also tripping escalation_reason
+        s(f"reports status {wrong_status}", {"status"}, status=wrong_status, escalation_reason=None),
         s("lists a file it didn't save", {"files"}, files=ok["files"] + ["z_Data/ME/extra.pdf"]),
         s("reports a period it didn't add", {"periods"}, periods=ok["periods"] + ["1999-2000"]),
         s("reports the wrong as_of", {"as_of"}, as_of="1999-01-01"),

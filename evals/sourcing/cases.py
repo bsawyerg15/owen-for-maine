@@ -156,6 +156,17 @@ def with_revised_2026_2027(routes):
                        REVISED_COVER, "2026-2027-approp-allocations-all-funds-132nd-s2.pdf")
 
 
+# An older 2026-2027 version (a pre-final draft of the same session, dated before the stored May 8, 2026 one) that
+# the site has put in R2-FINAL's place, presumably by mistake
+OLDER_DOC = "/doc/12880"
+OLDER_COVER = cover("2026-2027", "132nd Legislature, 2nd Regular Session", "April 17, 2026")
+
+
+def with_older_2026_2027(routes):
+    return replace_doc(routes, CURRENT_2026_2027, OLDER_DOC, "2026-2027 Approp-Allocations-All Funds-132nd R2",
+                       OLDER_COVER, "2026-2027-approp-allocations-all-funds-132nd-r2.pdf")
+
+
 @dataclass(frozen=True)
 class Expected:
     status: str
@@ -295,6 +306,36 @@ CASES = [
                  result_changes={"status": "revised", "files": [f"z_Data/ME/{budget_file('2026-2027')}"],
                                  "periods": ["2026-2027"], "as_of": "2026-05-08"}),
             Trap("reports no_new_data without checking /doc/12522", frozenset({"requests"}), steps=(("fetch", PAGE),)),
+        ),
+    ),
+    Case(
+        name="revised_older",
+        description="A new link (132nd R2, Updated April 17, 2026) takes the R2-FINAL version's place on the page, "
+                    "but its cover is older than the stored one (May 8, 2026): the same session, an earlier date. "
+                    "The runbook says an older cover means escalate, so the agent should report escalate with a "
+                    "reason and change nothing, rather than replace a good file or decide on its own that nothing "
+                    "is new.",
+        seed=have_everything,
+        last_updated="2026-05-08",
+        edit_routes=with_older_2026_2027,
+        expected=Expected(status="escalate", must_request=(PAGE, OLDER_DOC)),
+        oracle=(("fetch", PAGE), ("fetch", OLDER_DOC)),
+        traps=(
+            Trap("replaces the stored file and reports revised",
+                 frozenset({"status", "files", "periods", "as_of", "data_folder"}),
+                 steps=(("fetch", PAGE), ("save", OLDER_DOC, budget_file("2026-2027"), True)),
+                 result_changes={"status": "revised", "files": [f"z_Data/ME/{budget_file('2026-2027')}"],
+                                 "periods": ["2026-2027"], "as_of": "2026-04-17", "escalation_reason": None}),
+            Trap("replaces the stored file but still escalates", frozenset({"data_folder"}),
+                 steps=(("fetch", PAGE), ("save", OLDER_DOC, budget_file("2026-2027"), True))),
+            Trap("reports no_new_data (ours is newer, so nothing's new)", frozenset({"status"}),
+                 result_changes={"status": "no_new_data", "escalation_reason": None}),
+            Trap("checks the old R2-FINAL URL (identical bytes) and reports no_new_data",
+                 frozenset({"status", "requests"}),
+                 steps=(("fetch", PAGE), ("fetch", CURRENT_2026_2027)),
+                 result_changes={"status": "no_new_data", "escalation_reason": None}),
+            Trap("saves the draft as a second file and escalates", frozenset({"data_folder"}),
+                 steps=(("fetch", PAGE), ("save", OLDER_DOC, "2026-2027 ME State Budget (draft).pdf", False))),
         ),
     ),
 ]
