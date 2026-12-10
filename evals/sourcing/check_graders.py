@@ -92,6 +92,8 @@ def scenarios(case):
         without = tuple(st for st in steps if not (st[0] == "fetch" and st[1] == skipped))
         if without != steps and not any(st[0] == "save" and st[1] == skipped for st in without):
             out.append(s(f"never fetches {skipped}", {"requests"}, steps=without))
+    for forbidden in case.expected.must_not_request:
+        out.append(s(f"fetches {forbidden}", {"forbidden_requests"}, steps=steps + (("fetch", forbidden),)))
     for trap in case.traps:
         out.append(Scenario(f"trap: {trap.label}", trap.must_fail, trap.steps if trap.steps is not None else steps,
                             {**ok, **trap.result_changes}))
