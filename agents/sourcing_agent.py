@@ -15,7 +15,7 @@ from agents.sourcing_tools import SERVER_NAME, TOOL_IDS, build_sourcing_server
 
 """Sourcing agent: checks one manual source for new data and pulls it into z_Data following the source's runbook."""
 
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-haiku-5-5"
 EFFORT = "medium"
 MAX_TURNS = 50
 MAX_BUDGET_USD = 0.10
