@@ -364,9 +364,9 @@ def check_run_lifecycle(env):
     real_build, real_run_agent = sourcing_agent._build_options, sourcing_agent.run_agent
     seen = {}
 
-    def spy_build(env_, staging_dir):
+    def spy_build(env_, staging_dir, *settings):
         seen["staging"] = staging_dir
-        return real_build(env_, staging_dir)
+        return real_build(env_, staging_dir, *settings)
 
     def stub(output=None, error=None, raises=None):
         async def run_agent(prompt, options):

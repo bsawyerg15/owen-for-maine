@@ -12,6 +12,30 @@
             "cwd": "${workspaceFolder}"
         },
         {
+            // Not "node-terminal": that's VS Code's JavaScript Debug Terminal, whose NODE_OPTIONS hook makes the
+            // Claude Code CLI (which the Agent SDK runs for every trial) exit 1 with no message
+            "name": "Streamlit: eval dashboard",
+            "type": "debugpy",
+            "request": "launch",
+            "noDebug": true,
+            "python": "${workspaceFolder}/.conda/bin/python",
+            "module": "streamlit",
+            "args": ["run", "evals/dashboard/app.py"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "Debug eval dashboard",
+            "type": "debugpy",
+            "request": "launch",
+            "python": "${workspaceFolder}/.conda/bin/python",
+            "module": "streamlit",
+            "args": ["run", "evals/dashboard/app.py", "--server.headless", "true", "--server.runOnSave", "false"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
             "name": "Python Debugger: Current File",
             "type": "debugpy",
             "request": "launch",

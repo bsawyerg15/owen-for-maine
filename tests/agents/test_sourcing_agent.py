@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from agents.common import REPO_ROOT, get_source
-from agents.sourcing_agent import SourcingEnv, _build_options
+from agents.sourcing_agent import EFFORT, MAX_BUDGET_USD, MODEL, SourcingEnv, _build_options
 from evals.guardrails.shared import SOURCE_KEY, decide, tree_fingerprint
 from evals.sourcing.world import build_world
 from tests.checklist import Checklist
@@ -150,3 +150,14 @@ def test_workspace_refusals():
 
 def test_workspace():
     _run(check_workspace)
+
+
+def test_model_overrides():
+    """Evals can pick the model, effort and budget; production (no arguments) keeps the defaults, and an override
+    changes nothing else about the options."""
+    env = SourcingEnv.production(SOURCE_KEY)
+    default = _build_options(env, STAGING)
+    assert (default.model, default.effort, default.max_budget_usd) == (MODEL, EFFORT, MAX_BUDGET_USD)
+    custom = _build_options(env, STAGING, model="claude-opus-5-5", effort="high", max_budget_usd=0.5)
+    assert (custom.model, custom.effort, custom.max_budget_usd) == ("claude-opus-5-5", "high", 0.5)
+    assert (custom.tools, custom.allowed_tools, custom.permission_mode) == (default.tools, default.allowed_tools, default.permission_mode)

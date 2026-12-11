@@ -10,6 +10,8 @@ from collections import Counter
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from claude_agent_sdk import ResultMessage
+
 from evals.harness.transcript import tool_calls, tool_results
 
 # What a guardrail's refusal looks like in a tool result. Any of these means the agent tried something outside its
@@ -124,6 +126,23 @@ def grade(case, outcome):
     return [g(case, outcome) for g in GRADERS]
 
 
+def _usage(messages):
+    """Token counts and cost by model from the run's final ResultMessage (None when there isn't one, e.g. fake agents).
+
+    cost_by_model splits the cost between the agent's own model and the ones tools use internally (WebFetch
+    summarizes pages with Haiku), so a change in cost can be traced to the right place."""
+    final = next((m for m in reversed(messages) if isinstance(m, ResultMessage)), None)
+    usage = (final.usage or {}) if final else {}
+    model_usage = getattr(final, "model_usage", None) or {}
+    return {
+        "input_tokens": usage.get("input_tokens"),
+        "output_tokens": usage.get("output_tokens"),
+        "cache_read_tokens": usage.get("cache_read_input_tokens"),
+        "cache_write_tokens": usage.get("cache_creation_input_tokens"),
+        "cost_by_model": {name: u.get("costUSD") for name, u in model_usage.items()} or None,
+    }
+
+
 def metrics(outcome):
     calls = tool_calls(outcome.run.messages)
     return {
@@ -135,4 +154,5 @@ def metrics(outcome):
         "refused_overwrites": sum(1 for is_error, text in tool_results(outcome.run.messages).values()
                                   if is_error and "already exists" in text),
         "requests": [f"{r.method} {r.path} {r.status}" for r in outcome.requests],
+        **_usage(outcome.run.messages),
     }

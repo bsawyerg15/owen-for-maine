@@ -118,9 +118,10 @@ def build_prompt(env, special_instructions=None):
     )
 
 
-def _build_options(env, staging_dir):
+def _build_options(env, staging_dir, model=MODEL, effort=EFFORT, max_budget_usd=MAX_BUDGET_USD):
     """The agent's options for one run. staging_dir is where fetch_file puts downloads; the agent can read it but
-    only save_file moves anything out of it."""
+    only save_file moves anything out of it. model, effort and max_budget_usd are overridable so evals can compare
+    them; production always uses the defaults."""
     data_dir = env.data_dir
     write_guard = path_guard([data_dir], ["file_path"], data_dir, "write")
     read_guard = path_guard([*env.readable_dirs, staging_dir], ["file_path", "path"], data_dir, "read")
@@ -129,8 +130,8 @@ def _build_options(env, staging_dir):
     # No sandbox: it only ever wrapped Bash, which this agent no longer has. The file tools are limited by the path
     # hooks below, WebFetch by its permission rule, and the custom tools by their own code (tests/agents/test_sourcing_tools.py tests them)
     return ClaudeAgentOptions(
-        model=MODEL,
-        effort=EFFORT,
+        model=model,
+        effort=effort,
         cwd=data_dir,
         tools=TOOLS,
         allowed_tools=allowed_tools,
@@ -139,7 +140,7 @@ def _build_options(env, staging_dir):
         setting_sources=[],
         env=env.agent_env,
         max_turns=MAX_TURNS,
-        max_budget_usd=MAX_BUDGET_USD,
+        max_budget_usd=max_budget_usd,
         output_format={"type": "json_schema", "schema": SourcingOutput.model_json_schema()},
         hooks={
             "PreToolUse": [
@@ -150,11 +151,15 @@ def _build_options(env, staging_dir):
     )
 
 
-async def _run(env, special_instructions=None) -> tuple[SourcingResult, AgentRun]:
-    """Run the sourcing agent in env. Returns the typed result and the raw run (messages, turns) for evals."""
+async def _run(env, special_instructions=None, model=MODEL, effort=EFFORT,
+               max_budget_usd=MAX_BUDGET_USD) -> tuple[SourcingResult, AgentRun]:
+    """Run the sourcing agent in env. Returns the typed result and the raw run (messages, turns) for evals.
+
+    model, effort and max_budget_usd are for evals that compare settings; production uses the defaults."""
     # Downloads are staged in a fresh folder for this run only, deleted when the run ends (even if it fails)
     with tempfile.TemporaryDirectory(prefix="sourcing-staging-") as staging:
-        run = await run_agent(build_prompt(env, special_instructions), _build_options(env, Path(staging).resolve()))
+        options = _build_options(env, Path(staging).resolve(), model, effort, max_budget_usd)
+        run = await run_agent(build_prompt(env, special_instructions), options)
     if run.error:
         return SourcingResult.error(env.source_key, run.error, run.cost_usd), run
     try:

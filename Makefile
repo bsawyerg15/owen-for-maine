@@ -1,6 +1,6 @@
 # Maine Budget Tool - Development Commands
 
-.PHONY: help preprocess preprocess-budgets preprocess-revenue preprocess-positions validate clean clean-cache
+.PHONY: help eval-dashboard preprocess preprocess-budgets preprocess-revenue preprocess-positions validate clean clean-cache
 
 help:
 	@echo "Available commands:"
@@ -11,6 +11,7 @@ help:
 	@echo "  make validate             - Validate processed data"
 	@echo "  make clean                - Remove processed data files"
 	@echo "  make clean-cache          - Clear Streamlit cache"
+	@echo "  make eval-dashboard       - Open the sourcing agent eval dashboard (launch runs, charts, transcripts)"
 
 preprocess:
 	python scripts/preprocess_pdfs.py
@@ -35,3 +36,6 @@ clean:
 
 clean-cache:
 	streamlit cache clear
+
+eval-dashboard:
+	streamlit run evals/dashboard/app.py
