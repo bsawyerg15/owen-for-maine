@@ -1,2 +1,8 @@
 .env
 .streamlit/secrets.toml
+
+# Eval run outputs (results.jsonl + transcripts)
+evals/results/
+
+# pytest
+.pytest_cache/

@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from a_Configs.sources_config import SourcesConfig, set_last_updated
 from agents.checks import CheckReport, run_checks
 from agents.common import RUNBOOK_DIR, get_source
-from agents.config_agent import ConfigResult, print_config_result, run_config_agent
+from agents.config_agent import AddedPeriod, ConfigResult, print_config_result, run_config_agent
 from agents.sourcing_agent import SourcingResult, run_sourcing_agent
 
 """Ingest one manual source: the sourcing agent pulls new data, then the source's automated checks run on it.
@@ -22,7 +22,7 @@ class IngestResult:
     sourcing: list[SourcingResult] = field(default_factory=list)
     checks: list[CheckReport] = field(default_factory=list)
     config: list[ConfigResult] = field(default_factory=list)
-    added: list[dict] = field(default_factory=list)
+    added: list[AddedPeriod] = field(default_factory=list)
     escalation_reason: str | None = None
 
     @property
@@ -33,7 +33,7 @@ class IngestResult:
 def _added_from_pull(sourced):
     """What was added, described from the sourcing agent's result (used when no Configuration/Testing agent ran)."""
     kind = "revised" if sourced.status == "revised" else "new"
-    return [{"period": period, "kind": kind, "files": sourced.files, "description": sourced.notes} for period in sourced.periods]
+    return [AddedPeriod(period=period, kind=kind, files=sourced.files, description=sourced.notes) for period in sourced.periods]
 
 
 def _finish_passed(result, source_key, sourced, added):
@@ -106,7 +106,7 @@ def print_ingest_result(result):
             print_config_result(result.config[i - 1])
     print(f"\n=== {result.source_key}: {result.status} (total ${result.cost_usd:.4f}) ===")
     for item in result.added:
-        print(f"Added: {item['period']} ({item['kind']}) [{', '.join(item['files'])}]")
+        print(f"Added: {item.period} ({item.kind}) [{', '.join(item.files)}]")
     if result.escalation_reason and result.status in ("escalate", "error"):
         print(result.escalation_reason)
 

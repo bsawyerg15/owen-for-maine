@@ -2,9 +2,10 @@ import argparse
 import asyncio
 import json
 import string
-from dataclasses import asdict, dataclass, field
+from typing import Literal
 
 from claude_agent_sdk import ClaudeAgentOptions, HookMatcher
+from pydantic import BaseModel, ConfigDict, ValidationError
 from agents.checks import format_command, pipeline_commands
 from agents.common import AGENT_ENV, PROMPT_DIR, REPO_ROOT, RUNBOOK_DIR, get_source, path_guard, run_agent
 
@@ -21,62 +22,50 @@ WRITABLE_DIRS = [REPO_ROOT / "a_Configs", REPO_ROOT / "z_Data"]
 SCRIPT_OUTPUT_DIRS = [REPO_ROOT / "preprocessed_data", REPO_ROOT / "logs"]
 TOOLS = ["Read", "Write", "Edit", "Bash"]
 
-RESULT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "source_key": {"type": "string"},
-        "status": {"type": "string", "enum": ["passed", "sourcing_retry", "escalate", "error"]},
-        "added": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "period": {"type": "string"},
-                    "kind": {"type": "string", "enum": ["new", "revised"]},
-                    "files": {"type": "array", "items": {"type": "string"}},
-                    "description": {"type": "string"},
-                },
-                "required": ["period", "kind", "files", "description"],
-                "additionalProperties": False,
-            },
-        },
-        "config_changes": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {"file": {"type": "string"}, "change": {"type": "string"}},
-                "required": ["file", "change"],
-                "additionalProperties": False,
-            },
-        },
-        "checks": {"type": "string"},
-        "sourcing_feedback": {"type": ["string", "null"]},
-        "escalation_reason": {"type": ["string", "null"]},
-        "notes": {"type": "string"},
-    },
-    "required": ["source_key", "status", "added", "config_changes", "checks", "sourcing_feedback", "escalation_reason", "notes"],
-    "additionalProperties": False,
-}
+class AddedPeriod(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    period: str
+    kind: Literal["new", "revised"]
+    files: list[str]
+    description: str
 
 
-@dataclass
-class ConfigResult:
+class ConfigChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    file: str
+    change: str
+
+
+class ConfigOutput(BaseModel):
+    """What the Configuration/Testing agent reports. Its JSON schema is the agent's output format."""
+    model_config = ConfigDict(extra="forbid")
+
     source_key: str
-    status: str
-    added: list[dict] = field(default_factory=list)
-    config_changes: list[dict] = field(default_factory=list)
-    checks: str = ""
-    sourcing_feedback: str | None = None
-    escalation_reason: str | None = None
-    notes: str = ""
+    status: Literal["passed", "sourcing_retry", "escalate", "error"]
+    added: list[AddedPeriod]
+    config_changes: list[ConfigChange]
+    checks: str
+    sourcing_feedback: str | None
+    escalation_reason: str | None
+    notes: str
+
+
+class ConfigResult(ConfigOutput):
     cost_usd: float | None = None
+
+    @classmethod
+    def error(cls, source_key, message, cost_usd=None):
+        return cls(source_key=source_key, status="error", added=[], config_changes=[], checks="", sourcing_feedback=None,
+                   escalation_reason=None, notes=message, cost_usd=cost_usd)
 
 
 def build_prompt(source_key, sourcing_result, check_report):
     """Fill in the Configuration/Testing agent prompt template for one source, the sourcing agent's result and the failed checks."""
     source = get_source(source_key)
     runbook_path = RUNBOOK_DIR / source["runbook"]
-    pulled = {k: v for k, v in asdict(sourcing_result).items() if k != "cost_usd"}
+    pulled = sourcing_result.model_dump(exclude={"cost_usd"})
     commands = pipeline_commands(source, sourcing_result.periods)
     command_text = "\n".join(f"- {name}: `{format_command(c)}`" for name, c in commands.items()) or "None: this source has no automated checks."
     template = string.Template(PROMPT_PATH.read_text())
@@ -110,7 +99,7 @@ def _build_options():
         env={**AGENT_ENV, "PYTHONDONTWRITEBYTECODE": "1"},
         max_turns=MAX_TURNS,
         max_budget_usd=MAX_BUDGET_USD,
-        output_format={"type": "json_schema", "schema": RESULT_SCHEMA},
+        output_format={"type": "json_schema", "schema": ConfigOutput.model_json_schema()},
         hooks={
             "PreToolUse": [
                 HookMatcher(matcher="Write|Edit", hooks=[write_guard]),
@@ -133,8 +122,11 @@ async def run_config_agent(source_key, sourcing_result, check_report):
     """Run the Configuration/Testing agent on a pull whose automated checks failed, and return a ConfigResult."""
     run = await run_agent(build_prompt(source_key, sourcing_result, check_report), _build_options())
     if run.error:
-        return ConfigResult(source_key, "error", notes=run.error, cost_usd=run.cost_usd)
-    return ConfigResult(**run.output, cost_usd=run.cost_usd)
+        return ConfigResult.error(source_key, run.error, run.cost_usd)
+    try:
+        return ConfigResult(**run.output, cost_usd=run.cost_usd)
+    except ValidationError as e:
+        return ConfigResult.error(source_key, f"Structured output didn't match the schema: {e}", run.cost_usd)
 
 
 def run_config_agent_sync(source_key, sourcing_result, check_report):
@@ -147,9 +139,9 @@ def print_config_result(result):
     print(f"Checks:   {result.checks or '-'}")
     print(f"Cost:     ${result.cost_usd or 0:.4f}")
     for item in result.added:
-        print(f"Added:    {item['period']} ({item['kind']}): {item['description']} [{', '.join(item['files'])}]")
+        print(f"Added:    {item.period} ({item.kind}): {item.description} [{', '.join(item.files)}]")
     for change in result.config_changes:
-        print(f"Changed:  {change['file']}: {change['change']}")
+        print(f"Changed:  {change.file}: {change.change}")
     print(f"Notes:    {result.notes}")
     if result.status == "sourcing_retry":
         print(f"\nFeedback for the sourcing agent:\n{result.sourcing_feedback}")
@@ -170,7 +162,8 @@ if __name__ == "__main__":
     parser.add_argument("--notes", default="", help="The sourcing agent's notes")
     args = parser.parse_args()
 
-    pulled = SourcingResult(args.source, args.status, args.file, args.period, args.notes)
+    pulled = SourcingResult(source_key=args.source, status=args.status, files=args.file, periods=args.period, as_of=None,
+                            notes=args.notes, escalation_reason=None)
     report = run_checks(get_source(args.source), pulled)
     print(report.summary())
     if report.passed and report.has_validation:
